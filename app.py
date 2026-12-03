@@ -9,7 +9,7 @@ from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "tang-tuong-tac-2026-secret-change-me")
+app.secret_key = os.environ.get("SECRET_KEY", "tangtuongtac-2026-secret-change-me")
 ADMIN_DEFAULT_PASS = os.environ.get("ADMIN_DEFAULT_PASS", "123456")
 
 basedir = os.path.abspath(os.path.dirname(__file__))
@@ -124,7 +124,7 @@ def init_db():
             "bank_id": "MB",
             "account_no": "0987654321",
             "account_name": "NGUYEN HUU PHAT",
-            "system_notice": "Hệ thống hoạt động 24/7. Nạp tiền chuyển khoản đúng mã nội dung để cộng ví tự động.",
+            "system_notice": "TANGTUONGTAC hoạt động 24/7. Nạp tiền chuyển khoản đúng mã nội dung để cộng ví tự động.",
             "webhook_secret": "change-this-webhook-token",
             "smm_api_url": "",
             "smm_api_key": "",
@@ -244,7 +244,7 @@ BASE_HTML = """
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Boost247 - Tăng Tương Tác TikTok, FB, Shopee</title>
+<title>TANGTUONGTAC - Tăng Tương Tác TikTok, FB, Shopee</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
   body { background: #0f172a; color: #e2e8f0; }
@@ -328,7 +328,7 @@ BASE_HTML = """
 </head>
 <body>
 <header>
-  <a class="brand" href="/">⚡ BOOST247 • TikTok / FB / Shopee</a>
+  <a class="brand" href="/">⚡ TANGTUONGTAC • TikTok / FB / Shopee</a>
   <nav>
     <a href="/" class="{{ 'active' if active_nav == 'home' else '' }}">Tạo đơn</a>
     <a href="/pricing" class="{{ 'active' if active_nav == 'pricing' else '' }}">Bảng giá</a>
@@ -1205,8 +1205,8 @@ def admin():
         estimated_profit=estimated_profit,
         pending_orders=pending_orders,
         pending_deposits=pending_deposits,
-        bank_id=get_setting("bank_id", "TCB"),
-        account_no=get_setting("account_no", "6666662829"),
+        bank_id=get_setting("bank_id", "MB"),
+        account_no=get_setting("account_no", "0987654321"),
         account_name=get_setting("account_name", "NGUYEN HUU PHAT"),
         webhook_secret=get_webhook_secret(),
         smm_api_url=get_smm_api_url(),
