@@ -334,6 +334,7 @@ BASE_HTML = """
     <a href="/pricing" class="{{ 'active' if active_nav == 'pricing' else '' }}">Bảng giá</a>
     <a href="/deposit" class="{{ 'active' if active_nav == 'deposit' else '' }}">Nạp tiền QR</a>
     {% if user %}
+      <a href="/account" class="{{ 'active' if active_nav == 'account' else '' }}">Đổi mật khẩu</a>
       <span class="wallet">Ví: {{ "{:,}".format(user.balance) }}đ ({{ user.username }})</span>
       {% if user.is_admin %}
         <a href="/admin" class="{{ 'active' if active_nav == 'admin' else '' }}">Quản trị</a>
@@ -407,6 +408,38 @@ def login():
     </div>
     """
     return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="login", notice=get_setting("system_notice"))
+
+
+@app.route("/account", methods=["GET", "POST"])
+@login_required
+def account():
+    user = current_user()
+    if request.method == "POST":
+        old_pass = request.form.get("old_password", "").strip()
+        new_pass = request.form.get("new_password", "").strip()
+        if not check_password_hash(user.password_hash, old_pass):
+            flash("Mật khẩu hiện tại không đúng!", "error")
+        elif len(new_pass) < 6:
+            flash("Mật khẩu mới phải có ít nhất 6 ký tự!", "error")
+        else:
+            user.password_hash = generate_password_hash(new_pass)
+            db.session.commit()
+            flash("Đã đổi mật khẩu thành công!", "success")
+        return redirect(url_for("account"))
+
+    body = """
+    <div style="max-width:420px;margin:20px auto;" class="card">
+      <h2>🔐 Đổi mật khẩu tài khoản</h2>
+      <form method="POST">
+        <label>Mật khẩu hiện tại</label>
+        <input type="password" name="old_password" required>
+        <label>Mật khẩu mới (tối thiểu 6 ký tự)</label>
+        <input type="password" name="new_password" minlength="6" required>
+        <button type="submit" class="btn btn-primary">Cập nhật mật khẩu</button>
+      </form>
+    </div>
+    """
+    return render_template_string(BASE_HTML, content=body, user=user, active_nav="account", notice=get_setting("system_notice"))
 
 
 @app.route("/logout")
@@ -684,7 +717,9 @@ def index():
         )
         if deducted == 0:
             db.session.rollback()
-            flash(f"Số dư không đủ! Cần {total_price:,}đ, hiện có {user.balance:,}đ.", "error")
+            fresh_u = User.query.get(user.id)
+            cur_bal = fresh_u.balance if fresh_u else 0
+            flash(f"Số dư không đủ! Cần {total_price:,}đ, hiện có {cur_bal:,}đ.", "error")
             return redirect(url_for("deposit"))
 
         order = Order(
@@ -788,6 +823,7 @@ def index():
                       <th>SL</th>
                       <th>Giá</th>
                       <th>Trạng thái</th>
+                      <th>Hủy</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -807,9 +843,16 @@ def index():
                             <span class="tag t-wait">Đang xử lý</span>
                           {% endif %}
                         </td>
+                        <td>
+                          {% if o.status == 'Đang xử lý' and not o.provider_order_id %}
+                            <a href="/order/{{ o.id }}/cancel" class="btn btn-sm btn-cancel">Hủy</a>
+                          {% else %}
+                            -
+                          {% endif %}
+                        </td>
                       </tr>
                     {% else %}
-                      <tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:20px;">Chưa có đơn hàng nào</td></tr>
+                      <tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:20px;">Chưa có đơn hàng nào</td></tr>
                     {% endfor %}
                   </tbody>
                 </table>
@@ -851,6 +894,21 @@ def index():
         user=user,
     )
     return render_template_string(BASE_HTML, content=body, user=user, active_nav="home", notice=get_setting("system_notice"))
+
+
+@app.route("/order/<int:order_id>/cancel")
+@login_required
+def user_cancel_order(order_id):
+    user = current_user()
+    o = Order.query.filter_by(id=order_id, user_id=user.id).first_or_404()
+    if o.status == "Đang xử lý" and not o.provider_order_id:
+        o.status = "Đã hủy"
+        User.query.filter_by(id=user.id).update({User.balance: User.balance + o.total_price}, synchronize_session=False)
+        db.session.commit()
+        flash(f"Đã hủy đơn #{o.id} và hoàn {o.total_price:,}đ vào ví.", "success")
+    else:
+        flash("Đơn này không thể tự hủy.", "error")
+    return redirect(url_for("index"))
 
 
 @app.route("/admin", methods=["GET", "POST"])
@@ -1147,8 +1205,8 @@ def admin():
         estimated_profit=estimated_profit,
         pending_orders=pending_orders,
         pending_deposits=pending_deposits,
-        bank_id=get_setting("bank_id", "MB"),
-        account_no=get_setting("account_no", "0987654321"),
+        bank_id=get_setting("bank_id", "TCB"),
+        account_no=get_setting("account_no", "6666662829"),
         account_name=get_setting("account_name", "NGUYEN HUU PHAT"),
         webhook_secret=get_webhook_secret(),
         smm_api_url=get_smm_api_url(),
