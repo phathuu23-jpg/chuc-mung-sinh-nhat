@@ -26,6 +26,7 @@ if db_url.startswith("psql "):
     db_url = next((p.strip('"').strip("'") for p in parts if p.startswith(("postgres://", "postgresql://"))), "")
 
 db_uri = "sqlite:///" + os.path.join(basedir, "smm_live.db")
+using_fallback_sqlite = True
 if db_url:
     candidate = db_url
     for prefix in ("postgresql+psycopg2://", "postgresql+psycopg://", "postgresql://", "postgres://"):
@@ -35,6 +36,7 @@ if db_url:
     try:
         make_url(candidate)
         db_uri = candidate
+        using_fallback_sqlite = False
     except Exception:
         print("WARNING: Invalid DATABASE_URL format, using fallback SQLite.")
 
@@ -231,6 +233,8 @@ def smm_create_order(srv, link, quantity):
     resp = requests.post(get_smm_api_url(), data=payload, timeout=15)
     resp.raise_for_status()
     data = resp.json()
+    if not isinstance(data, dict):
+        raise RuntimeError("Invalid JSON response from provider")
     order_id = data.get("order")
     if not order_id:
         raise RuntimeError(data.get("error") or "Provider did not return order id")
@@ -245,15 +249,18 @@ def smm_fetch_status(provider_order_id):
     }
     resp = requests.post(get_smm_api_url(), data=payload, timeout=15)
     resp.raise_for_status()
-    return resp.json()
+    data = resp.json()
+    return data if isinstance(data, dict) else {}
 
 
 def map_provider_status(raw_status):
     s = str(raw_status or "").strip().lower()
     if s in {"completed", "complete", "done", "finished"}:
         return "Hoàn thành"
-    if s in {"canceled", "cancelled", "refunded", "partial", "fail", "failed"}:
+    if s in {"canceled", "cancelled", "refunded", "fail", "failed"}:
         return "Đã hủy"
+    if s in {"partial"}:
+        return "Hoàn một phần"
     return "Đang xử lý"
 
 
@@ -285,6 +292,10 @@ BASE_HTML = """
   .wrap { max-width: 1260px; margin: 20px auto; padding: 0 16px; }
   .notice {
     background: rgba(2, 132, 199, 0.14); border: 1px solid #0284c7; color: #bae6fd;
+    padding: 11px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 13.5px;
+  }
+  .warn-banner {
+    background: rgba(217, 119, 6, 0.16); border: 1px solid #f59e0b; color: #fde68a;
     padding: 11px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 13.5px;
   }
   .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
@@ -371,6 +382,9 @@ BASE_HTML = """
   {% if notice %}
     <div class="notice">📢 {{ notice }}</div>
   {% endif %}
+  {% if using_fallback_sqlite and user and user.is_admin %}
+    <div class="warn-banner">⚠️ Cảnh báo: Hệ thống đang dùng SQLite dự phòng (chưa cấu hình PostgreSQL hợp lệ). Dữ liệu có thể mất khi restart trên Render.</div>
+  {% endif %}
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       {% for cat, msg in messages %}
@@ -385,6 +399,17 @@ BASE_HTML = """
 """
 
 
+def render_page(content, user=None, active_nav="", notice=""):
+    return render_template_string(
+        BASE_HTML,
+        content=content,
+        user=user,
+        active_nav=active_nav,
+        notice=notice,
+        using_fallback_sqlite=using_fallback_sqlite,
+    )
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
@@ -396,9 +421,16 @@ def login():
             flash("Nhập đầy đủ tài khoản và mật khẩu!", "error")
             return redirect(url_for("login"))
 
+        if len(username) < 3 or len(username) > 40 or not username.replace("_", "").isalnum():
+            flash("Tên tài khoản chỉ gồm chữ, số hoặc dấu gạch dưới (3-40 ký tự).", "error")
+            return redirect(url_for("login"))
+
         if mode == "register":
             if User.query.filter_by(username=username).first():
                 flash("Tên tài khoản đã tồn tại!", "error")
+                return redirect(url_for("login"))
+            if len(password) < 6:
+                flash("Mật khẩu phải có ít nhất 6 ký tự!", "error")
                 return redirect(url_for("login"))
             u = User(username=username, password_hash=generate_password_hash(password), balance=0)
             db.session.add(u)
@@ -429,7 +461,7 @@ def login():
       </form>
     </div>
     """
-    return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="login", notice=get_setting("system_notice"))
+    return render_page(body, user=current_user(), active_nav="login", notice=get_setting("system_notice"))
 
 
 @app.route("/account", methods=["GET", "POST"])
@@ -461,7 +493,7 @@ def account():
       </form>
     </div>
     """
-    return render_template_string(BASE_HTML, content=body, user=user, active_nav="account", notice=get_setting("system_notice"))
+    return render_page(body, user=user, active_nav="account", notice=get_setting("system_notice"))
 
 
 @app.route("/logout")
@@ -518,7 +550,7 @@ def pricing():
       </div>
     </div>
     """
-    return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="pricing", notice=get_setting("system_notice"))
+    return render_page(body, user=current_user(), active_nav="pricing", notice=get_setting("system_notice"))
 
 
 @app.route("/deposit", methods=["GET", "POST"])
@@ -530,7 +562,10 @@ def deposit():
     account_name = get_setting("account_name", "NGUYEN HUU PHAT")
 
     if request.method == "POST":
-        amount = int(request.form.get("amount", 0))
+        try:
+            amount = int(request.form.get("amount", 0))
+        except ValueError:
+            amount = 0
         if amount < 10000:
             flash("Số tiền nạp tối thiểu là 10.000đ!", "error")
             return redirect(url_for("deposit"))
@@ -632,7 +667,7 @@ def deposit():
         account_name=account_name,
         history=history,
     )
-    return render_template_string(BASE_HTML, content=body, user=user, active_nav="deposit", notice=get_setting("system_notice"))
+    return render_page(body, user=user, active_nav="deposit", notice=get_setting("system_notice"))
 
 
 def _extract_webhook_token():
@@ -656,7 +691,11 @@ def webhook_deposit():
         or data.get("transferContent")
         or ""
     ).upper()
-    amount = int(float(data.get("amount") or data.get("transferAmount") or 0))
+    try:
+        amount = int(float(data.get("amount") or data.get("transferAmount") or 0))
+    except (TypeError, ValueError):
+        amount = 0
+
     tx_ref = str(
         data.get("id")
         or data.get("referenceCode")
@@ -680,6 +719,7 @@ def webhook_deposit():
     if not matched:
         return jsonify({"ok": False, "error": "no_matching_pending_deposit"}), 404
 
+    credit_amount = matched.amount
     claimed = (
         Deposit.query.filter(Deposit.id == matched.id, Deposit.status == "Chờ duyệt")
         .update({"status": "Đã duyệt", "method": "AutoWebhook", "tx_ref": tx_ref}, synchronize_session=False)
@@ -689,11 +729,12 @@ def webhook_deposit():
         return jsonify({"ok": True, "already_processed": True, "deposit_id": matched.id}), 200
 
     User.query.filter_by(id=matched.user_id).update(
-        {User.balance: User.balance + amount},
+        {User.balance: User.balance + credit_amount},
         synchronize_session=False,
     )
+    u = User.query.get(matched.user_id)
     db.session.commit()
-    return jsonify({"ok": True, "deposit_id": matched.id, "credited": amount, "user": matched.user.username}), 200
+    return jsonify({"ok": True, "deposit_id": matched.id, "credited": credit_amount, "user": u.username if u else ""}), 200
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -713,9 +754,14 @@ def index():
             flash("Vui lòng đăng nhập trước khi đặt đơn!", "error")
             return redirect(url_for("login"))
 
-        service_id = int(request.form.get("service_id", 0))
+        try:
+            service_id = int(request.form.get("service_id", 0))
+            quantity = int(request.form.get("quantity", 0))
+        except ValueError:
+            flash("Dữ liệu dịch vụ hoặc số lượng không hợp lệ!", "error")
+            return redirect(url_for("index", platform=selected_platform))
+
         target_link = request.form.get("target_link", "").strip()
-        quantity = int(request.form.get("quantity", 0))
 
         srv = Service.query.filter_by(id=service_id, active=True).first()
         if not srv:
@@ -778,6 +824,7 @@ def index():
     orders = []
     stats_html = ""
     if user:
+        db.session.refresh(user)
         orders = Order.query.filter_by(user_id=user.id).order_by(Order.id.desc()).limit(25).all()
         all_u_orders = Order.query.filter_by(user_id=user.id).all()
         total_orders = len(all_u_orders)
@@ -859,8 +906,8 @@ def index():
                         <td>
                           {% if o.status == 'Hoàn thành' %}
                             <span class="tag t-done">Hoàn thành</span>
-                          {% elif o.status == 'Đã hủy' %}
-                            <span class="tag t-bad">Đã hủy</span>
+                          {% elif o.status in ['Đã hủy', 'Hoàn một phần'] %}
+                            <span class="tag t-bad">{{ o.status }}</span>
                           {% else %}
                             <span class="tag t-wait">Đang xử lý</span>
                           {% endif %}
@@ -915,7 +962,7 @@ def index():
         orders=orders,
         user=user,
     )
-    return render_template_string(BASE_HTML, content=body, user=user, active_nav="home", notice=get_setting("system_notice"))
+    return render_page(body, user=user, active_nav="home", notice=get_setting("system_notice"))
 
 
 @app.route("/order/<int:order_id>/cancel")
@@ -940,7 +987,10 @@ def admin():
         action = request.form.get("action")
         if action == "topup":
             uname = request.form.get("username", "").strip().lower()
-            amount = int(request.form.get("amount", 0))
+            try:
+                amount = int(request.form.get("amount", 0))
+            except ValueError:
+                amount = 0
             u = User.query.filter_by(username=uname).first()
             if not u or amount <= 0:
                 flash("Tài khoản hoặc số tiền nạp không hợp lệ!", "error")
@@ -960,10 +1010,13 @@ def admin():
         elif action == "add_service":
             platform = request.form.get("platform", "TikTok")
             name = request.form.get("name", "").strip()
-            cost_per_unit = int(request.form.get("cost_per_unit", 0))
-            price_per_unit = int(request.form.get("price_per_unit", 0))
-            min_qty = int(request.form.get("min_qty", 10))
-            max_qty = int(request.form.get("max_qty", 10000))
+            try:
+                cost_per_unit = int(request.form.get("cost_per_unit", 0))
+                price_per_unit = int(request.form.get("price_per_unit", 0))
+                min_qty = int(request.form.get("min_qty", 10))
+                max_qty = int(request.form.get("max_qty", 10000))
+            except ValueError:
+                cost_per_unit, price_per_unit, min_qty, max_qty = 0, 0, 10, 10000
             provider_service_id = request.form.get("provider_service_id", "").strip()
             note = request.form.get("note", "").strip()
             if name and price_per_unit > 0:
@@ -971,10 +1024,10 @@ def admin():
                     Service(
                         platform=platform,
                         name=name,
-                        cost_per_unit=cost_per_unit,
+                        cost_per_unit=max(0, cost_per_unit),
                         price_per_unit=price_per_unit,
                         min_qty=max(1, min_qty),
-                        max_qty=max(min_qty, max_qty),
+                        max_qty=max(max(1, min_qty), max_qty),
                         provider_service_id=provider_service_id,
                         note=note,
                         active=True,
@@ -1002,7 +1055,7 @@ def admin():
     users = User.query.order_by(User.id.asc()).all()
 
     completed_revenue = sum(o.total_price for o in all_orders if o.status == "Hoàn thành")
-    estimated_profit = sum(o.profit for o in all_orders if o.status != "Đã hủy")
+    estimated_profit = sum(o.profit for o in all_orders if o.status not in ["Đã hủy", "Hoàn một phần"])
     pending_orders = sum(1 for o in all_orders if o.status == "Đang xử lý")
     pending_deposits = sum(1 for d in all_deposits if d.status == "Chờ duyệt")
 
@@ -1227,15 +1280,15 @@ def admin():
         estimated_profit=estimated_profit,
         pending_orders=pending_orders,
         pending_deposits=pending_deposits,
-        bank_id=get_setting("bank_id", "TCB"),
-        account_no=get_setting("account_no", "6666662829"),
+        bank_id=get_setting("bank_id", "MB"),
+        account_no=get_setting("account_no", "0987654321"),
         account_name=get_setting("account_name", "NGUYEN HUU PHAT"),
         webhook_secret=get_webhook_secret(),
         smm_api_url=get_smm_api_url(),
         smm_api_key=get_smm_api_key(),
         system_notice=get_setting("system_notice", ""),
     )
-    return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="admin", notice=get_setting("system_notice"))
+    return render_page(body, user=current_user(), active_nav="admin", notice=get_setting("system_notice"))
 
 
 @app.route("/admin/service/<int:srv_id>/<field>/<direction>")
@@ -1262,6 +1315,7 @@ def admin_sync_orders():
 
     running = Order.query.filter(Order.status == "Đang xử lý", Order.provider_order_id != "").all()
     updated_count = 0
+    error_count = 0
     for o in running:
         try:
             info = smm_fetch_status(o.provider_order_id)
@@ -1276,11 +1330,29 @@ def admin_sync_orders():
                     synchronize_session=False,
                 )
                 updated_count += 1
+            elif mapped == "Hoàn một phần":
+                o.status = "Hoàn một phần"
+                try:
+                    remains = int(float(info.get("remains") or 0))
+                except (TypeError, ValueError):
+                    remains = 0
+                if remains > 0 and o.quantity > 0:
+                    refund_amt = min(o.total_price, int(round(o.total_price * (remains / o.quantity))))
+                    if refund_amt > 0:
+                        User.query.filter_by(id=o.user_id).update(
+                            {User.balance: User.balance + refund_amt},
+                            synchronize_session=False,
+                        )
+                updated_count += 1
         except Exception:
+            error_count += 1
             continue
 
     db.session.commit()
-    flash(f"Đã đồng bộ {updated_count} đơn hàng từ nhà cung cấp.", "success")
+    msg = f"Đã đồng bộ {updated_count} đơn hàng từ nhà cung cấp."
+    if error_count:
+        msg += f" ({error_count} đơn lỗi kết nối tạm thời)"
+    flash(msg, "success" if updated_count or not error_count else "error")
     return redirect(url_for("admin"))
 
 
@@ -1306,7 +1378,8 @@ def admin_deposit_action(dep_id, act):
             )
             if claimed:
                 User.query.filter_by(id=d.user_id).update({User.balance: User.balance + d.amount}, synchronize_session=False)
-                flash(f"Đã duyệt nạp #{d.id} và cộng {d.amount:,}đ cho {d.user.username}.", "success")
+                u = User.query.get(d.user_id)
+                flash(f"Đã duyệt nạp #{d.id} và cộng {d.amount:,}đ cho {u.username if u else d.user_id}.", "success")
         elif act == "reject":
             d.status = "Từ chối"
             flash(f"Đã từ chối lệnh nạp #{d.id}.", "error")
@@ -1325,7 +1398,8 @@ def admin_order_action(order_id, act):
         elif act == "cancel":
             o.status = "Đã hủy"
             User.query.filter_by(id=o.user_id).update({User.balance: User.balance + o.total_price}, synchronize_session=False)
-            flash(f"Đã hủy đơn #{o.id} và hoàn {o.total_price:,}đ cho {o.user.username}.", "success")
+            u = User.query.get(o.user_id)
+            flash(f"Đã hủy đơn #{o.id} và hoàn {o.total_price:,}đ cho {u.username if u else o.user_id}.", "success")
         db.session.commit()
     return redirect(url_for("admin"))
 
