@@ -13,17 +13,29 @@ app.secret_key = os.environ.get("SECRET_KEY", "tangtuongtac-2026-secret-change-m
 ADMIN_DEFAULT_PASS = os.environ.get("ADMIN_DEFAULT_PASS", "123456")
 
 basedir = os.path.abspath(os.path.dirname(__file__))
+has_psycopg3 = importlib.util.find_spec("psycopg") is not None
+has_psycopg2 = importlib.util.find_spec("psycopg2") is not None
+pg_driver = "postgresql+psycopg://" if has_psycopg3 else ("postgresql+psycopg2://" if has_psycopg2 else "postgresql://")
+
 db_url = (os.environ.get("DATABASE_URL") or "").strip().strip('"').strip("'")
 if db_url.startswith("psql "):
     parts = db_url.split()
     db_url = next((p.strip('"').strip("'") for p in parts if p.startswith(("postgres://", "postgresql://"))), "")
-if db_url:
-    if db_url.startswith("postgres://"):
-        db_url = db_url.replace("postgres://", "postgresql+psycopg2://", 1)
-    elif db_url.startswith("postgresql://") and "+psycopg2" not in db_url:
-        db_url = db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
 
-app.config["SQLALCHEMY_DATABASE_URI"] = db_url or ("sqlite:///" + os.path.join(basedir, "smm_live.db"))
+db_uri = "sqlite:///" + os.path.join(basedir, "smm_live.db")
+if db_url:
+    candidate = db_url
+    for prefix in ("postgresql+psycopg2://", "postgresql+psycopg://", "postgresql://", "postgres://"):
+        if candidate.startswith(prefix):
+            candidate = pg_driver + candidate[len(prefix):]
+            break
+    try:
+        make_url(candidate)
+        db_uri = candidate
+    except Exception:
+        print("WARNING: Invalid DATABASE_URL format, using fallback SQLite.")
+
+app.config["SQLALCHEMY_DATABASE_URI"] = db_uri
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
     "pool_pre_ping": True,
