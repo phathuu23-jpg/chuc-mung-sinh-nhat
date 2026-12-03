@@ -2,5 +2,6 @@ Flask==3.0.3
 Flask-SQLAlchemy==3.1.1
 psycopg[binary]
 psycopg2-binary
+requests==2.32.3
 gunicorn==21.2.0
 Werkzeug==3.0.3
