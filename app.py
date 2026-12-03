@@ -707,3 +707,182 @@ def admin():
         if action == "topup":
             uname = request.form.get("username", "").strip().lower()
             amount = int(request.form.get("amount", 0))
+            u = User.query.filter_by(username=uname).first()
+            if not u or amount <= 0:
+                flash("Tài khoản hoặc số tiền nạp không hợp lệ!", "error")
+            else:
+                u.balance += amount
+                db.session.commit()
+                flash(f"Đã cộng {amount:,}đ cho {u.username}. Số dư mới: {u.balance:,}đ.", "success")
+        elif action == "config":
+            set_setting("bank_id", request.form.get("bank_id", "MB").strip().upper())
+            set_setting("account_no", request.form.get("account_no", "").strip())
+            set_setting("account_name", request.form.get("account_name", "").strip().upper())
+            set_setting("system_notice", request.form.get("system_notice", "").strip())
+            db.session.commit()
+            flash("Đã lưu cấu hình VietQR & Thông báo hệ thống!", "success")
+        return redirect(url_for("admin"))
+
+    all_orders = Order.query.order_by(Order.id.desc()).all()
+    all_deposits = Deposit.query.order_by(Deposit.id.desc()).limit(30).all()
+    users = User.query.order_by(User.id.asc()).all()
+
+    completed_revenue = sum(o.total_price for o in all_orders if o.status == "Hoàn thành")
+    pending_orders = sum(1 for o in all_orders if o.status == "Đang xử lý")
+    pending_deposits = sum(1 for d in all_deposits if d.status == "Chờ duyệt")
+    total_wallet = sum(u.balance for u in users if not u.is_admin)
+
+    body = render_template_string(
+        """
+        <div class="stats">
+          <div class="stat"><span>Doanh thu đơn hoàn thành</span><b>{{ "{:,}".format(completed_revenue) }}đ</b></div>
+          <div class="stat"><span>Đơn chờ xử lý</span><b>{{ pending_orders }}</b></div>
+          <div class="stat"><span>Lệnh nạp QR chờ duyệt</span><b>{{ pending_deposits }}</b></div>
+          <div class="stat"><span>Tổng số dư ví khách</span><b>{{ "{:,}".format(total_wallet) }}đ</b></div>
+        </div>
+
+        <div class="card">
+          <h2>💳 Duyệt lệnh nạp tiền VietQR</h2>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Tài khoản</th>
+                  <th>Số tiền</th>
+                  <th>Nội dung CK</th>
+                  <th>Thời gian</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for d in deposits %}
+                  <tr>
+                    <td>{{ d.id }}</td>
+                    <td><b>{{ d.user.username }}</b></td>
+                    <td>{{ "{:,}".format(d.amount) }}đ</td>
+                    <td>{{ d.transfer_code }}</td>
+                    <td>{{ d.created_at }}</td>
+                    <td>{{ d.status }}</td>
+                    <td>
+                      {% if d.status == 'Chờ duyệt' %}
+                        <a href="/admin/deposit/{{ d.id }}/approve" class="btn btn-sm btn-ok">Duyệt & Cộng tiền</a>
+                        <a href="/admin/deposit/{{ d.id }}/reject" class="btn btn-sm btn-cancel">Từ chối</a>
+                      {% else %}
+                        -
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% else %}
+                  <tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:16px;">Chưa có lệnh nạp nào</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div>
+            <div class="card">
+              <h2>💰 Cộng tiền thủ công</h2>
+              <form method="POST">
+                <input type="hidden" name="action" value="topup">
+                <label>Tên tài khoản</label>
+                <input type="text" name="username" list="userList" required>
+                <datalist id="userList">
+                  {% for u in users %}
+                    <option value="{{ u.username }}">{{ u.username }} ({{ "{:,}".format(u.balance) }}đ)</option>
+                  {% endfor %}
+                </datalist>
+                <label>Số tiền cộng (VNĐ)</label>
+                <input type="number" name="amount" value="50000" min="1000" step="1000" required>
+                <button type="submit" class="btn btn-primary">Cộng tiền ngay</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <h2>⚙️ Cấu hình VietQR & Thông báo</h2>
+              <form method="POST">
+                <input type="hidden" name="action" value="config">
+                <label>Mã ngân hàng (VD: MB, VCB, TCB, ACB, BIDV)</label>
+                <input type="text" name="bank_id" value="{{ bank_id }}" required>
+                <label>Số tài khoản nhận tiền</label>
+                <input type="text" name="account_no" value="{{ account_no }}" required>
+                <label>Tên chủ tài khoản (Không dấu)</label>
+                <input type="text" name="account_name" value="{{ account_name }}" required>
+                <label>Banner thông báo đầu trang</label>
+                <textarea name="system_notice" rows="2">{{ system_notice }}</textarea>
+                <button type="submit" class="btn btn-primary">Lưu cấu hình</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>🛠️ Quản lý tất cả đơn hàng</h2>
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Khách</th>
+                    <th>Dịch vụ</th>
+                    <th>Link</th>
+                    <th>SL / Tiền</th>
+                    <th>Trạng thái</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for o in orders %}
+                    <tr>
+                      <td>{{ o.id }}</td>
+                      <td>{{ o.user.username }}</td>
+                      <td><b>[{{ o.service.platform }}]</b> {{ o.service.name }}</td>
+                      <td class="link-cell"><a href="{{ o.target_link }}" target="_blank" style="color:#38bdf8;">{{ o.target_link }}</a></td>
+                      <td>{{ o.quantity }} / {{ "{:,}".format(o.total_price) }}đ</td>
+                      <td>{{ o.status }}</td>
+                      <td>
+                        {% if o.status == 'Đang xử lý' %}
+                          <a href="/admin/order/{{ o.id }}/done" class="btn btn-sm btn-ok">Xong</a>
+                          <a href="/admin/order/{{ o.id }}/cancel" class="btn btn-sm btn-cancel">Hủy & Hoàn</a>
+                        {% else %}
+                          -
+                        {% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        """,
+        orders=all_orders,
+        deposits=all_deposits,
+        users=users,
+        completed_revenue=completed_revenue,
+        pending_orders=pending_orders,
+        pending_deposits=pending_deposits,
+        total_wallet=total_wallet,
+        bank_id=get_setting("bank_id", "MB"),
+        account_no=get_setting("account_no", "0987654321"),
+        account_name=get_setting("account_name", "NGUYEN HUU PHAT"),
+        system_notice=get_setting("system_notice", ""),
+    )
+    return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="admin", notice=get_setting("system_notice"))
+
+
+@app.route("/admin/deposit/<int:dep_id>/<act>")
+@admin_required
+def admin_deposit_action(dep_id, act):
+    d = Deposit.query.get_or_404(dep_id)
+    if d.status == "Chờ duyệt":
+        if act == "approve":
+            d.status = "Đã duyệt"
+            d.user.balance += d.amount
+            flash(f"Đã duyệt nạp #{d.id} và cộng {d.amount:,}đ cho {d.user.username}.", "success")
+        elif act == "reject":
+            d.status = "Từ chối"
+            flash(f"Đã từ chối lệnh nạp #{d.id}.", "error")
+        db
