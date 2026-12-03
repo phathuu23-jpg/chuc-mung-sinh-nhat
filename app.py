@@ -297,6 +297,13 @@ BASE_HTML = """
   .btn-sm { width: auto; padding: 5px 9px; font-size: 12px; margin-right: 4px; margin-bottom: 4px; }
   .btn-ok { background: #16a34a; color: #fff; }
   .btn-cancel { background: #dc2626; color: #fff; }
+  .adj-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .adj-group { display: inline-flex; align-items: center; gap: 3px; background: #0f172a; padding: 3px 6px; border-radius: 6px; border: 1px solid #334155; }
+  .adj-btn {
+    display: inline-block; padding: 1px 6px; border-radius: 4px; text-decoration: none;
+    font-weight: 800; font-size: 12px; background: #334155; color: #fff; line-height: 1.4;
+  }
+  .adj-btn:hover { background: #0284c7; }
   .est-box {
     background: #0f172a; border: 1px dashed #38bdf8; border-radius: 10px;
     padding: 12px; margin-bottom: 14px; font-size: 14px;
@@ -897,22 +904,6 @@ def admin():
                 flash(f"Đã thêm gói dịch vụ: {name}", "success")
             else:
                 flash("Tên gói và đơn giá bán phải hợp lệ!", "error")
-        elif action == "edit_service":
-            srv_id = int(request.form.get("service_id", 0))
-            s = Service.query.get(srv_id)
-            if not s:
-                flash("Không tìm thấy gói dịch vụ cần sửa!", "error")
-            else:
-                s.platform = request.form.get("platform", s.platform)
-                s.name = request.form.get("name", s.name).strip() or s.name
-                s.cost_per_unit = int(request.form.get("cost_per_unit", s.cost_per_unit))
-                s.price_per_unit = int(request.form.get("price_per_unit", s.price_per_unit))
-                s.min_qty = max(1, int(request.form.get("min_qty", s.min_qty)))
-                s.max_qty = max(s.min_qty, int(request.form.get("max_qty", s.max_qty)))
-                s.provider_service_id = request.form.get("provider_service_id", "").strip()
-                s.note = request.form.get("note", "").strip()
-                db.session.commit()
-                flash(f"Đã cập nhật gói dịch vụ: {s.name} (Vốn {s.cost_per_unit}đ / Bán {s.price_per_unit}đ)", "success")
         elif action == "config":
             set_setting("bank_id", request.form.get("bank_id", "MB").strip().upper())
             set_setting("account_no", request.form.get("account_no", "").strip())
@@ -924,11 +915,6 @@ def admin():
             db.session.commit()
             flash("Đã lưu cấu hình VietQR, Webhook, API NCC & Thông báo!", "success")
         return redirect(url_for("admin"))
-
-    edit_srv = None
-    edit_id = request.args.get("edit_srv", type=int)
-    if edit_id:
-        edit_srv = Service.query.get(edit_id)
 
     all_orders = Order.query.order_by(Order.id.desc()).all()
     all_deposits = Deposit.query.order_by(Deposit.id.desc()).limit(30).all()
@@ -992,39 +978,6 @@ def admin():
 
         <div class="grid">
           <div>
-            {% if edit_srv %}
-            <div class="card" style="border-color:#38bdf8;">
-              <h2>✏️ Sửa gói dịch vụ: {{ edit_srv.name }}</h2>
-              <form method="POST">
-                <input type="hidden" name="action" value="edit_service">
-                <input type="hidden" name="service_id" value="{{ edit_srv.id }}">
-                <label>Nền tảng</label>
-                <select name="platform">
-                  <option value="TikTok" {{ 'selected' if edit_srv.platform == 'TikTok' else '' }}>TikTok</option>
-                  <option value="Facebook" {{ 'selected' if edit_srv.platform == 'Facebook' else '' }}>Facebook</option>
-                  <option value="Shopee" {{ 'selected' if edit_srv.platform == 'Shopee' else '' }}>Shopee</option>
-                </select>
-                <label>Tên gói dịch vụ</label>
-                <input type="text" name="name" value="{{ edit_srv.name }}" required>
-                <label>Mã dịch vụ trên API NCC</label>
-                <input type="text" name="provider_service_id" value="{{ edit_srv.provider_service_id }}">
-                <label>Giá vốn / 1 đơn vị (VNĐ - có thể điều chỉnh tự do)</label>
-                <input type="number" name="cost_per_unit" value="{{ edit_srv.cost_per_unit }}" required>
-                <label>Giá bán khách / 1 đơn vị (VNĐ - có thể điều chỉnh tự do)</label>
-                <input type="number" name="price_per_unit" value="{{ edit_srv.price_per_unit }}" required>
-                <label>Min / Max số lượng</label>
-                <div style="display:flex;gap:8px;">
-                  <input type="number" name="min_qty" value="{{ edit_srv.min_qty }}" min="1" required style="margin-bottom:14px;">
-                  <input type="number" name="max_qty" value="{{ edit_srv.max_qty }}" min="1" required style="margin-bottom:14px;">
-                </div>
-                <label>Ghi chú</label>
-                <input type="text" name="note" value="{{ edit_srv.note }}">
-                <button type="submit" class="btn btn-primary" style="margin-bottom:8px;">Cập nhật gói dịch vụ</button>
-                <a href="/admin" class="btn" style="background:#334155;color:#fff;">Hủy sửa</a>
-              </form>
-            </div>
-            {% endif %}
-
             <div class="card">
               <h2>➕ Thêm gói dịch vụ mới</h2>
               <form method="POST">
@@ -1149,7 +1102,6 @@ def admin():
                       <th>Tên gói</th>
                       <th>Mã NCC</th>
                       <th>Vốn / Bán</th>
-                      <th>Min - Max</th>
                       <th>Trạng thái</th>
                       <th>Thao tác</th>
                     </tr>
@@ -1160,13 +1112,23 @@ def admin():
                         <td><b>{{ s.platform }}</b></td>
                         <td>{{ s.name }}</td>
                         <td>{{ s.provider_service_id or '-' }}</td>
-                        <td>{{ s.cost_per_unit }}đ / <b>{{ s.price_per_unit }}đ</b></td>
-                        <td>{{ s.min_qty }} - {{ s.max_qty }}</td>
+                        <td>
+                          <div class="adj-wrap">
+                            <span class="adj-group">
+                              <span>Vốn: {{ s.cost_per_unit }}đ</span>
+                              <a href="/admin/service/{{ s.id }}/cost/dec" class="adj-btn">-</a>
+                              <a href="/admin/service/{{ s.id }}/cost/inc" class="adj-btn">+</a>
+                            </span>
+                            <span class="adj-group">
+                              <b>Bán: {{ s.price_per_unit }}đ</b>
+                              <a href="/admin/service/{{ s.id }}/price/dec" class="adj-btn">-</a>
+                              <a href="/admin/service/{{ s.id }}/price/inc" class="adj-btn">+</a>
+                            </span>
+                          </div>
+                        </td>
                         <td>{{ 'Bật' if s.active else 'Tắt' }}</td>
                         <td>
-                          <a href="/admin?edit_srv={{ s.id }}" class="btn btn-sm btn-ok">Sửa</a>
                           <a href="/admin/service/{{ s.id }}/toggle" class="btn btn-sm btn-primary">{{ 'Tắt' if s.active else 'Bật' }}</a>
-                          <a href="/admin/service/{{ s.id }}/delete" class="btn btn-sm btn-cancel">Xóa</a>
                         </td>
                       </tr>
                     {% endfor %}
@@ -1177,7 +1139,6 @@ def admin():
           </div>
         </div>
         """,
-        edit_srv=edit_srv,
         orders=all_orders,
         deposits=all_deposits,
         services=services,
@@ -1195,6 +1156,21 @@ def admin():
         system_notice=get_setting("system_notice", ""),
     )
     return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="admin", notice=get_setting("system_notice"))
+
+
+@app.route("/admin/service/<int:srv_id>/<field>/<direction>")
+@admin_required
+def admin_adjust_service_price(srv_id, field, direction):
+    s = Service.query.get_or_404(srv_id)
+    delta = 1 if direction == "inc" else (-1 if direction == "dec" else 0)
+    if delta != 0:
+        if field == "cost":
+            s.cost_per_unit = max(0, s.cost_per_unit + delta)
+            db.session.commit()
+        elif field == "price":
+            s.price_per_unit = max(1, s.price_per_unit + delta)
+            db.session.commit()
+    return redirect(url_for("admin"))
 
 
 @app.route("/admin/orders/sync")
@@ -1235,21 +1211,6 @@ def admin_toggle_service(srv_id):
     s.active = not s.active
     db.session.commit()
     flash(f"Đã cập nhật trạng thái gói: {s.name}", "success")
-    return redirect(url_for("admin"))
-
-
-@app.route("/admin/service/<int:srv_id>/delete")
-@admin_required
-def admin_delete_service(srv_id):
-    s = Service.query.get_or_404(srv_id)
-    if Order.query.filter_by(service_id=s.id).first():
-        s.active = False
-        db.session.commit()
-        flash(f"Gói {s.name} đã có đơn hàng nên đã chuyển sang Tắt để bảo toàn lịch sử.", "success")
-    else:
-        db.session.delete(s)
-        db.session.commit()
-        flash(f"Đã xóa gói dịch vụ: {s.name}", "success")
     return redirect(url_for("admin"))
 
 
