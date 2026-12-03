@@ -19,6 +19,10 @@ if db_url and db_url.startswith("postgres://"):
 
 app.config["SQLALCHEMY_DATABASE_URI"] = db_url or ("sqlite:///" + os.path.join(basedir, "smm_live.db"))
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "pool_pre_ping": True,
+    "pool_recycle": 300,
+}
 
 db = SQLAlchemy(app)
 VN_TZ = timezone(timedelta(hours=7))
@@ -28,9 +32,6 @@ def now_str():
     return datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
-# ==========================================
-# DATABASE MODELS
-# ==========================================
 class Setting(db.Model):
     key = db.Column(db.String(60), primary_key=True)
     value = db.Column(db.String(500), nullable=False)
@@ -40,7 +41,7 @@ class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(60), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
-    balance = db.Column(db.Integer, default=0)
+    balance = db.Column(db.BigInteger, default=0, nullable=False)
     is_admin = db.Column(db.Boolean, default=False)
     orders = db.relationship("Order", backref="user", lazy=True)
     deposits = db.relationship("Deposit", backref="user", lazy=True)
@@ -48,10 +49,10 @@ class User(db.Model):
 
 class Service(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    platform = db.Column(db.String(30), nullable=False)  # TikTok, Facebook, Shopee
+    platform = db.Column(db.String(30), nullable=False)
     name = db.Column(db.String(120), nullable=False)
-    cost_per_unit = db.Column(db.Integer, default=0)   # Giá vốn / 1 đơn vị
-    price_per_unit = db.Column(db.Integer, nullable=False)  # Giá bán khách / 1 đơn vị
+    cost_per_unit = db.Column(db.Integer, default=0)
+    price_per_unit = db.Column(db.Integer, nullable=False)
     min_qty = db.Column(db.Integer, default=10)
     max_qty = db.Column(db.Integer, default=10000)
     note = db.Column(db.String(200), default="")
@@ -64,8 +65,8 @@ class Order(db.Model):
     service_id = db.Column(db.Integer, db.ForeignKey("service.id"), nullable=False)
     target_link = db.Column(db.String(500), nullable=False)
     quantity = db.Column(db.Integer, nullable=False)
-    total_price = db.Column(db.Integer, nullable=False)
-    profit = db.Column(db.Integer, default=0)
+    total_price = db.Column(db.BigInteger, nullable=False)
+    profit = db.Column(db.BigInteger, default=0)
     status = db.Column(db.String(30), default="Đang xử lý")
     created_at = db.Column(db.String(25), default=now_str)
 
@@ -75,10 +76,10 @@ class Order(db.Model):
 class Deposit(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
-    amount = db.Column(db.Integer, nullable=False)
+    amount = db.Column(db.BigInteger, nullable=False)
     transfer_code = db.Column(db.String(60), unique=True, nullable=False)
-    method = db.Column(db.String(30), default="VietQR")  # VietQR, AutoWebhook, Manual
-    status = db.Column(db.String(30), default="Chờ duyệt")  # Chờ duyệt, Đã duyệt, Từ chối
+    method = db.Column(db.String(30), default="VietQR")
+    status = db.Column(db.String(30), default="Chờ duyệt")
     created_at = db.Column(db.String(25), default=now_str)
 
 
@@ -501,10 +502,6 @@ def deposit():
     return render_template_string(BASE_HTML, content=body, user=user, active_nav="deposit", notice=get_setting("system_notice"))
 
 
-# ==========================================
-# WEBHOOK NẠP TIỀN TỰ ĐỘNG (SEPAY / CASSO / CUSTOM)
-# JSON nhận: {"content": "NAPUSER11203183000", "amount": 50000}
-# ==========================================
 @app.route("/api/webhook/deposit", methods=["POST"])
 def webhook_deposit():
     token = request.headers.get("X-Webhook-Token") or request.args.get("token") or ""
@@ -528,9 +525,16 @@ def webhook_deposit():
     if not matched:
         return jsonify({"ok": False, "error": "no_matching_pending_deposit"}), 404
 
+    updated = (
+        User.query.filter_by(id=matched.user_id)
+        .update({User.balance: User.balance + amount}, synchronize_session=False)
+    )
+    if updated == 0:
+        db.session.rollback()
+        return jsonify({"ok": False, "error": "user_not_found"}), 404
+
     matched.status = "Đã duyệt"
     matched.method = "AutoWebhook"
-    matched.user.balance += amount
     db.session.commit()
     return jsonify({"ok": True, "deposit_id": matched.id, "credited": amount, "user": matched.user.username})
 
@@ -572,11 +576,15 @@ def index():
         total_price = quantity * srv.price_per_unit
         profit = max(0, (srv.price_per_unit - srv.cost_per_unit) * quantity)
 
-        if user.balance < total_price:
+        deducted = (
+            User.query.filter(User.id == user.id, User.balance >= total_price)
+            .update({User.balance: User.balance - total_price}, synchronize_session=False)
+        )
+        if deducted == 0:
+            db.session.rollback()
             flash(f"Số dư không đủ! Cần {total_price:,}đ, hiện có {user.balance:,}đ.", "error")
             return redirect(url_for("deposit"))
 
-        user.balance -= total_price
         order = Order(
             user_id=user.id,
             service_id=srv.id,
@@ -738,7 +746,7 @@ def admin():
             if not u or amount <= 0:
                 flash("Tài khoản hoặc số tiền nạp không hợp lệ!", "error")
             else:
-                u.balance += amount
+                User.query.filter_by(id=u.id).update({User.balance: User.balance + amount}, synchronize_session=False)
                 db.session.add(
                     Deposit(
                         user_id=u.id,
@@ -749,7 +757,7 @@ def admin():
                     )
                 )
                 db.session.commit()
-                flash(f"Đã cộng {amount:,}đ cho {u.username}. Số dư mới: {u.balance:,}đ.", "success")
+                flash(f"Đã cộng {amount:,}đ cho {u.username}.", "success")
         elif action == "add_service":
             platform = request.form.get("platform", "TikTok")
             name = request.form.get("name", "").strip()
@@ -1016,7 +1024,7 @@ def admin_deposit_action(dep_id, act):
     if d.status == "Chờ duyệt":
         if act == "approve":
             d.status = "Đã duyệt"
-            d.user.balance += d.amount
+            User.query.filter_by(id=d.user_id).update({User.balance: User.balance + d.amount}, synchronize_session=False)
             flash(f"Đã duyệt nạp #{d.id} và cộng {d.amount:,}đ cho {d.user.username}.", "success")
         elif act == "reject":
             d.status = "Từ chối"
@@ -1035,7 +1043,7 @@ def admin_order_action(order_id, act):
             flash(f"Đơn #{o.id} đã chuyển sang Hoàn thành.", "success")
         elif act == "cancel":
             o.status = "Đã hủy"
-            o.user.balance += o.total_price
+            User.query.filter_by(id=o.user_id).update({User.balance: User.balance + o.total_price}, synchronize_session=False)
             flash(f"Đã hủy đơn #{o.id} và hoàn {o.total_price:,}đ cho {o.user.username}.", "success")
         db.session.commit()
     return redirect(url_for("admin"))
