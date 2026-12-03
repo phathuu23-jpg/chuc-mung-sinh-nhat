@@ -13,7 +13,10 @@ app.secret_key = os.environ.get("SECRET_KEY", "tangtuongtac-2026-secret-change-m
 ADMIN_DEFAULT_PASS = os.environ.get("ADMIN_DEFAULT_PASS", "123456")
 
 basedir = os.path.abspath(os.path.dirname(__file__))
-db_url = os.environ.get("DATABASE_URL")
+db_url = (os.environ.get("DATABASE_URL") or "").strip().strip('"').strip("'")
+if db_url.startswith("psql "):
+    parts = db_url.split()
+    db_url = next((p.strip('"').strip("'") for p in parts if p.startswith(("postgres://", "postgresql://"))), "")
 if db_url:
     if db_url.startswith("postgres://"):
         db_url = db_url.replace("postgres://", "postgresql+psycopg2://", 1)
