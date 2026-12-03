@@ -10,10 +10,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "tang-tuong-tac-2026-secret-change-me")
-WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "change-this-webhook-token")
 ADMIN_DEFAULT_PASS = os.environ.get("ADMIN_DEFAULT_PASS", "123456")
-SMM_API_URL = os.environ.get("SMM_API_URL", "").strip()
-SMM_API_KEY = os.environ.get("SMM_API_KEY", "").strip()
 
 basedir = os.path.abspath(os.path.dirname(__file__))
 db_url = os.environ.get("DATABASE_URL")
@@ -108,6 +105,18 @@ def set_setting(key, value):
         db.session.add(Setting(key=key, value=value))
 
 
+def get_webhook_secret():
+    return (os.environ.get("WEBHOOK_SECRET") or get_setting("webhook_secret", "change-this-webhook-token")).strip()
+
+
+def get_smm_api_url():
+    return (os.environ.get("SMM_API_URL") or get_setting("smm_api_url", "")).strip()
+
+
+def get_smm_api_key():
+    return (os.environ.get("SMM_API_KEY") or get_setting("smm_api_key", "")).strip()
+
+
 def init_db():
     with app.app_context():
         db.create_all()
@@ -116,6 +125,9 @@ def init_db():
             "account_no": "0987654321",
             "account_name": "NGUYEN HUU PHAT",
             "system_notice": "Hệ thống hoạt động 24/7. Nạp tiền chuyển khoản đúng mã nội dung để cộng ví tự động.",
+            "webhook_secret": "change-this-webhook-token",
+            "smm_api_url": "",
+            "smm_api_key": "",
         }
         for k, v in defaults.items():
             if not Setting.query.get(k):
@@ -183,18 +195,18 @@ def admin_required(f):
 # SMM PROVIDER API HELPERS (STANDARD v2)
 # ==========================================
 def smm_provider_configured(srv):
-    return bool(SMM_API_URL and SMM_API_KEY and srv.provider_service_id)
+    return bool(get_smm_api_url() and get_smm_api_key() and srv.provider_service_id)
 
 
 def smm_create_order(srv, link, quantity):
     payload = {
-        "key": SMM_API_KEY,
+        "key": get_smm_api_key(),
         "action": "add",
         "service": srv.provider_service_id,
         "link": link,
         "quantity": quantity,
     }
-    resp = requests.post(SMM_API_URL, data=payload, timeout=15)
+    resp = requests.post(get_smm_api_url(), data=payload, timeout=15)
     resp.raise_for_status()
     data = resp.json()
     order_id = data.get("order")
@@ -205,11 +217,11 @@ def smm_create_order(srv, link, quantity):
 
 def smm_fetch_status(provider_order_id):
     payload = {
-        "key": SMM_API_KEY,
+        "key": get_smm_api_key(),
         "action": "status",
         "order": provider_order_id,
     }
-    resp = requests.post(SMM_API_URL, data=payload, timeout=15)
+    resp = requests.post(get_smm_api_url(), data=payload, timeout=15)
     resp.raise_for_status()
     return resp.json()
 
@@ -248,7 +260,7 @@ BASE_HTML = """
   }
   nav a:hover, nav a.active { color: #fff; background: #0284c7; }
   .wallet { background: #064e3b; color: #6ee7b7; padding: 7px 12px; border-radius: 8px; font-weight: 700; font-size: 13px; }
-  .wrap { max-width: 1240px; margin: 20px auto; padding: 0 16px; }
+  .wrap { max-width: 1260px; margin: 20px auto; padding: 0 16px; }
   .notice {
     background: rgba(2, 132, 199, 0.14); border: 1px solid #0284c7; color: #bae6fd;
     padding: 11px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 13.5px;
@@ -282,7 +294,7 @@ BASE_HTML = """
   }
   .btn-primary { background: #0284c7; color: #fff; }
   .btn-primary:hover { background: #0369a1; }
-  .btn-sm { width: auto; padding: 5px 9px; font-size: 12px; margin-right: 4px; }
+  .btn-sm { width: auto; padding: 5px 9px; font-size: 12px; margin-right: 4px; margin-bottom: 4px; }
   .btn-ok { background: #16a34a; color: #fff; }
   .btn-cancel { background: #dc2626; color: #fff; }
   .est-box {
@@ -571,7 +583,8 @@ def _extract_webhook_token():
 @app.route("/api/webhook/deposit", methods=["POST"])
 def webhook_deposit():
     token = _extract_webhook_token()
-    if not token or not hmac.compare_digest(token, WEBHOOK_SECRET):
+    secret = get_webhook_secret()
+    if not token or not hmac.compare_digest(token, secret):
         return jsonify({"ok": False, "error": "unauthorized"}), 401
 
     data = request.get_json(silent=True) or {}
@@ -656,7 +669,7 @@ def index():
             return redirect(url_for("index", platform=selected_platform))
 
         total_price = quantity * srv.price_per_unit
-        profit = max(0, (srv.price_per_unit - srv.cost_per_unit) * quantity)
+        profit = (srv.price_per_unit - srv.cost_per_unit) * quantity
 
         deducted = (
             User.query.filter(User.id == user.id, User.balance >= total_price)
@@ -871,7 +884,7 @@ def admin():
                     Service(
                         platform=platform,
                         name=name,
-                        cost_per_unit=max(0, cost_per_unit),
+                        cost_per_unit=cost_per_unit,
                         price_per_unit=price_per_unit,
                         min_qty=max(1, min_qty),
                         max_qty=max(min_qty, max_qty),
@@ -884,14 +897,38 @@ def admin():
                 flash(f"Đã thêm gói dịch vụ: {name}", "success")
             else:
                 flash("Tên gói và đơn giá bán phải hợp lệ!", "error")
+        elif action == "edit_service":
+            srv_id = int(request.form.get("service_id", 0))
+            s = Service.query.get(srv_id)
+            if not s:
+                flash("Không tìm thấy gói dịch vụ cần sửa!", "error")
+            else:
+                s.platform = request.form.get("platform", s.platform)
+                s.name = request.form.get("name", s.name).strip() or s.name
+                s.cost_per_unit = int(request.form.get("cost_per_unit", s.cost_per_unit))
+                s.price_per_unit = int(request.form.get("price_per_unit", s.price_per_unit))
+                s.min_qty = max(1, int(request.form.get("min_qty", s.min_qty)))
+                s.max_qty = max(s.min_qty, int(request.form.get("max_qty", s.max_qty)))
+                s.provider_service_id = request.form.get("provider_service_id", "").strip()
+                s.note = request.form.get("note", "").strip()
+                db.session.commit()
+                flash(f"Đã cập nhật gói dịch vụ: {s.name} (Vốn {s.cost_per_unit}đ / Bán {s.price_per_unit}đ)", "success")
         elif action == "config":
             set_setting("bank_id", request.form.get("bank_id", "MB").strip().upper())
             set_setting("account_no", request.form.get("account_no", "").strip())
             set_setting("account_name", request.form.get("account_name", "").strip().upper())
             set_setting("system_notice", request.form.get("system_notice", "").strip())
+            set_setting("webhook_secret", request.form.get("webhook_secret", "").strip())
+            set_setting("smm_api_url", request.form.get("smm_api_url", "").strip())
+            set_setting("smm_api_key", request.form.get("smm_api_key", "").strip())
             db.session.commit()
-            flash("Đã lưu cấu hình VietQR & Thông báo hệ thống!", "success")
+            flash("Đã lưu cấu hình VietQR, Webhook, API NCC & Thông báo!", "success")
         return redirect(url_for("admin"))
+
+    edit_srv = None
+    edit_id = request.args.get("edit_srv", type=int)
+    if edit_id:
+        edit_srv = Service.query.get(edit_id)
 
     all_orders = Order.query.order_by(Order.id.desc()).all()
     all_deposits = Deposit.query.order_by(Deposit.id.desc()).limit(30).all()
@@ -955,6 +992,39 @@ def admin():
 
         <div class="grid">
           <div>
+            {% if edit_srv %}
+            <div class="card" style="border-color:#38bdf8;">
+              <h2>✏️ Sửa gói dịch vụ: {{ edit_srv.name }}</h2>
+              <form method="POST">
+                <input type="hidden" name="action" value="edit_service">
+                <input type="hidden" name="service_id" value="{{ edit_srv.id }}">
+                <label>Nền tảng</label>
+                <select name="platform">
+                  <option value="TikTok" {{ 'selected' if edit_srv.platform == 'TikTok' else '' }}>TikTok</option>
+                  <option value="Facebook" {{ 'selected' if edit_srv.platform == 'Facebook' else '' }}>Facebook</option>
+                  <option value="Shopee" {{ 'selected' if edit_srv.platform == 'Shopee' else '' }}>Shopee</option>
+                </select>
+                <label>Tên gói dịch vụ</label>
+                <input type="text" name="name" value="{{ edit_srv.name }}" required>
+                <label>Mã dịch vụ trên API NCC</label>
+                <input type="text" name="provider_service_id" value="{{ edit_srv.provider_service_id }}">
+                <label>Giá vốn / 1 đơn vị (VNĐ - có thể điều chỉnh tự do)</label>
+                <input type="number" name="cost_per_unit" value="{{ edit_srv.cost_per_unit }}" required>
+                <label>Giá bán khách / 1 đơn vị (VNĐ - có thể điều chỉnh tự do)</label>
+                <input type="number" name="price_per_unit" value="{{ edit_srv.price_per_unit }}" required>
+                <label>Min / Max số lượng</label>
+                <div style="display:flex;gap:8px;">
+                  <input type="number" name="min_qty" value="{{ edit_srv.min_qty }}" min="1" required style="margin-bottom:14px;">
+                  <input type="number" name="max_qty" value="{{ edit_srv.max_qty }}" min="1" required style="margin-bottom:14px;">
+                </div>
+                <label>Ghi chú</label>
+                <input type="text" name="note" value="{{ edit_srv.note }}">
+                <button type="submit" class="btn btn-primary" style="margin-bottom:8px;">Cập nhật gói dịch vụ</button>
+                <a href="/admin" class="btn" style="background:#334155;color:#fff;">Hủy sửa</a>
+              </form>
+            </div>
+            {% endif %}
+
             <div class="card">
               <h2>➕ Thêm gói dịch vụ mới</h2>
               <form method="POST">
@@ -970,9 +1040,9 @@ def admin():
                 <label>Mã dịch vụ trên API NCC (để trống nếu chạy tay)</label>
                 <input type="text" name="provider_service_id" placeholder="VD: 102">
                 <label>Giá vốn / 1 đơn vị (VNĐ)</label>
-                <input type="number" name="cost_per_unit" value="5" min="0" required>
+                <input type="number" name="cost_per_unit" value="5" required>
                 <label>Giá bán khách / 1 đơn vị (VNĐ)</label>
-                <input type="number" name="price_per_unit" value="15" min="1" required>
+                <input type="number" name="price_per_unit" value="15" required>
                 <label>Min / Max số lượng</label>
                 <div style="display:flex;gap:8px;">
                   <input type="number" name="min_qty" value="50" min="1" required style="margin-bottom:14px;">
@@ -1002,7 +1072,7 @@ def admin():
             </div>
 
             <div class="card">
-              <h2>⚙️ Cấu hình VietQR & Thông báo</h2>
+              <h2>⚙️ Cấu hình VietQR, Webhook & API NCC</h2>
               <form method="POST">
                 <input type="hidden" name="action" value="config">
                 <label>Mã ngân hàng (VD: MB, VCB, TCB, ACB, BIDV)</label>
@@ -1011,6 +1081,12 @@ def admin():
                 <input type="text" name="account_no" value="{{ account_no }}" required>
                 <label>Tên chủ tài khoản (Không dấu)</label>
                 <input type="text" name="account_name" value="{{ account_name }}" required>
+                <label>WEBHOOK_SECRET (Token bảo vệ webhook nạp tiền)</label>
+                <input type="text" name="webhook_secret" value="{{ webhook_secret }}">
+                <label>SMM_API_URL (Endpoint API v2 nhà cung cấp)</label>
+                <input type="text" name="smm_api_url" value="{{ smm_api_url }}" placeholder="https://.../api/v2">
+                <label>SMM_API_KEY (Khóa API nhà cung cấp)</label>
+                <input type="text" name="smm_api_key" value="{{ smm_api_key }}" placeholder="Nhập API key">
                 <label>Banner thông báo đầu trang</label>
                 <textarea name="system_notice" rows="2">{{ system_notice }}</textarea>
                 <button type="submit" class="btn btn-primary">Lưu cấu hình</button>
@@ -1073,6 +1149,7 @@ def admin():
                       <th>Tên gói</th>
                       <th>Mã NCC</th>
                       <th>Vốn / Bán</th>
+                      <th>Min - Max</th>
                       <th>Trạng thái</th>
                       <th>Thao tác</th>
                     </tr>
@@ -1084,9 +1161,12 @@ def admin():
                         <td>{{ s.name }}</td>
                         <td>{{ s.provider_service_id or '-' }}</td>
                         <td>{{ s.cost_per_unit }}đ / <b>{{ s.price_per_unit }}đ</b></td>
+                        <td>{{ s.min_qty }} - {{ s.max_qty }}</td>
                         <td>{{ 'Bật' if s.active else 'Tắt' }}</td>
                         <td>
+                          <a href="/admin?edit_srv={{ s.id }}" class="btn btn-sm btn-ok">Sửa</a>
                           <a href="/admin/service/{{ s.id }}/toggle" class="btn btn-sm btn-primary">{{ 'Tắt' if s.active else 'Bật' }}</a>
+                          <a href="/admin/service/{{ s.id }}/delete" class="btn btn-sm btn-cancel">Xóa</a>
                         </td>
                       </tr>
                     {% endfor %}
@@ -1097,6 +1177,7 @@ def admin():
           </div>
         </div>
         """,
+        edit_srv=edit_srv,
         orders=all_orders,
         deposits=all_deposits,
         services=services,
@@ -1108,6 +1189,9 @@ def admin():
         bank_id=get_setting("bank_id", "MB"),
         account_no=get_setting("account_no", "0987654321"),
         account_name=get_setting("account_name", "NGUYEN HUU PHAT"),
+        webhook_secret=get_webhook_secret(),
+        smm_api_url=get_smm_api_url(),
+        smm_api_key=get_smm_api_key(),
         system_notice=get_setting("system_notice", ""),
     )
     return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="admin", notice=get_setting("system_notice"))
@@ -1116,8 +1200,8 @@ def admin():
 @app.route("/admin/orders/sync")
 @admin_required
 def admin_sync_orders():
-    if not (SMM_API_URL and SMM_API_KEY):
-        flash("Chưa cấu hình SMM_API_URL hoặc SMM_API_KEY trên Render!", "error")
+    if not (get_smm_api_url() and get_smm_api_key()):
+        flash("Chưa cấu hình SMM_API_URL hoặc SMM_API_KEY! Bạn có thể nhập ngay ở ô Cấu hình trên trang /admin.", "error")
         return redirect(url_for("admin"))
 
     running = Order.query.filter(Order.status == "Đang xử lý", Order.provider_order_id != "").all()
@@ -1151,6 +1235,21 @@ def admin_toggle_service(srv_id):
     s.active = not s.active
     db.session.commit()
     flash(f"Đã cập nhật trạng thái gói: {s.name}", "success")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/service/<int:srv_id>/delete")
+@admin_required
+def admin_delete_service(srv_id):
+    s = Service.query.get_or_404(srv_id)
+    if Order.query.filter_by(service_id=s.id).first():
+        s.active = False
+        db.session.commit()
+        flash(f"Gói {s.name} đã có đơn hàng nên đã chuyển sang Tắt để bảo toàn lịch sử.", "success")
+    else:
+        db.session.delete(s)
+        db.session.commit()
+        flash(f"Đã xóa gói dịch vụ: {s.name}", "success")
     return redirect(url_for("admin"))
 
 
