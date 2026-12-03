@@ -705,4 +705,5 @@ def admin():
     if request.method == "POST":
         action = request.form.get("action")
         if action == "topup":
-            uname =
+            uname = request.form.get("username", "").strip().lower()
+            amount = int(request.form.get("amount", 0))
