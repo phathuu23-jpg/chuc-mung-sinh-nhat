@@ -1,4 +1,5 @@
 import os
+from urllib.parse import quote
 from datetime import datetime, timezone, timedelta
 from functools import wraps
 from flask import Flask, request, redirect, url_for, session, render_template_string, flash
@@ -19,17 +20,19 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 db = SQLAlchemy(app)
 VN_TZ = timezone(timedelta(hours=7))
 
-# Thông báo hiển thị trên trang chủ (để trống "" nếu không cần thông báo)
-SYSTEM_NOTICE = "Khung giờ chạy ổn định: 00h - 23h30 (VN). Vui lòng để link & bài viết/video ở chế độ Công khai trước khi đặt đơn."
-
 
 def now_str():
     return datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
 # ==========================================
-# MODELS
+# DATABASE MODELS
 # ==========================================
+class Setting(db.Model):
+    key = db.Column(db.String(60), primary_key=True)
+    value = db.Column(db.String(500), nullable=False)
+
+
 class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(60), unique=True, nullable=False)
@@ -37,6 +40,7 @@ class User(db.Model):
     balance = db.Column(db.Integer, default=0)
     is_admin = db.Column(db.Boolean, default=False)
     orders = db.relationship("Order", backref="user", lazy=True)
+    deposits = db.relationship("Deposit", backref="user", lazy=True)
 
 
 class Service(db.Model):
@@ -62,9 +66,41 @@ class Order(db.Model):
     service = db.relationship("Service")
 
 
+class Deposit(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    amount = db.Column(db.Integer, nullable=False)
+    transfer_code = db.Column(db.String(60), unique=True, nullable=False)
+    status = db.Column(db.String(30), default="Chờ duyệt")  # Chờ duyệt, Đã duyệt, Từ chối
+    created_at = db.Column(db.String(25), default=now_str)
+
+
+def get_setting(key, default=""):
+    s = Setting.query.get(key)
+    return s.value if s else default
+
+
+def set_setting(key, value):
+    s = Setting.query.get(key)
+    if s:
+        s.value = value
+    else:
+        db.session.add(Setting(key=key, value=value))
+
+
 def init_db():
     with app.app_context():
         db.create_all()
+        defaults = {
+            "bank_id": "MB",
+            "account_no": "0987654321",
+            "account_name": "NGUYEN HUU PHAT",
+            "system_notice": "Khung giờ chạy ổn định: 00h - 23h30 (VN). Vui lòng để link & bài viết/video ở chế độ Công khai trước khi đặt đơn.",
+        }
+        for k, v in defaults.items():
+            if not Setting.query.get(k):
+                db.session.add(Setting(key=k, value=v))
+
         if not User.query.filter_by(username="admin").first():
             admin = User(
                 username="admin",
@@ -102,6 +138,16 @@ def current_user():
     return User.query.get(uid) if uid else None
 
 
+def login_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not current_user():
+            flash("Vui lòng đăng nhập để sử dụng chức năng này.", "error")
+            return redirect(url_for("login"))
+        return f(*args, **kwargs)
+    return decorated
+
+
 def admin_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -135,20 +181,19 @@ BASE_HTML = """
   }
   nav a:hover, nav a.active { color: #fff; background: #0284c7; }
   .wallet { background: #064e3b; color: #6ee7b7; padding: 7px 12px; border-radius: 8px; font-weight: 700; font-size: 13px; }
-  .wrap { max-width: 1160px; margin: 20px auto; padding: 0 16px; }
+  .wrap { max-width: 1180px; margin: 20px auto; padding: 0 16px; }
   .notice {
     background: rgba(2, 132, 199, 0.14); border: 1px solid #0284c7; color: #bae6fd;
     padding: 11px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 13.5px;
   }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
-  @media (max-width: 650px) { .stats { grid-template-columns: 1fr; } }
-  .stat {
-    background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px 16px;
-  }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  @media (max-width: 820px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 500px) { .stats { grid-template-columns: 1fr; } }
+  .stat { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px 16px; }
   .stat span { font-size: 12px; color: #94a3b8; display: block; margin-bottom: 4px; }
-  .stat b { font-size: 20px; color: #38bdf8; }
+  .stat b { font-size: 19px; color: #38bdf8; }
   .grid { display: grid; grid-template-columns: 430px 1fr; gap: 20px; align-items: start; }
-  @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
   .card {
     background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; margin-bottom: 20px;
   }
@@ -160,7 +205,7 @@ BASE_HTML = """
   }
   .tab-btn.active, .tab-btn:hover { background: #0284c7; border-color: #0284c7; color: #fff; }
   label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
-  input, select {
+  input, select, textarea {
     width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569;
     background: #0f172a; color: #fff; font-size: 14px; margin-bottom: 14px;
   }
@@ -188,7 +233,11 @@ BASE_HTML = """
   .flash { padding: 12px 14px; border-radius: 10px; margin-bottom: 16px; font-weight: 600; font-size: 14px; }
   .flash-success { background: #14532d; color: #bbf7d0; border: 1px solid #22c55e; }
   .flash-error { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
-  .link-cell { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .link-cell { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qr-wrap { background: #fff; border-radius: 12px; padding: 14px; text-align: center; color: #0f172a; margin-bottom: 14px; }
+  .qr-wrap img { max-width: 230px; width: 100%; border-radius: 8px; }
+  .bank-info { background: #0f172a; border-radius: 10px; padding: 12px; font-size: 13.5px; line-height: 1.7; margin-bottom: 14px; border: 1px solid #334155; }
+  .bank-info b { color: #38bdf8; }
 </style>
 </head>
 <body>
@@ -197,6 +246,7 @@ BASE_HTML = """
   <nav>
     <a href="/" class="{{ 'active' if active_nav == 'home' else '' }}">Tạo đơn</a>
     <a href="/pricing" class="{{ 'active' if active_nav == 'pricing' else '' }}">Bảng giá</a>
+    <a href="/deposit" class="{{ 'active' if active_nav == 'deposit' else '' }}">Nạp tiền QR</a>
     {% if user %}
       <span class="wallet">Ví: {{ "{:,}".format(user.balance) }}đ ({{ user.username }})</span>
       {% if user.is_admin %}
@@ -226,6 +276,9 @@ BASE_HTML = """
 """
 
 
+# ==========================================
+# AUTH
+# ==========================================
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
@@ -273,7 +326,7 @@ def login():
       </form>
     </div>
     """
-    return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="login", notice=SYSTEM_NOTICE)
+    return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="login", notice=get_setting("system_notice"))
 
 
 @app.route("/logout")
@@ -282,6 +335,9 @@ def logout():
     return redirect(url_for("index"))
 
 
+# ==========================================
+# MỤC 3: BẢNG GIÁ CHI TIẾT
+# ==========================================
 @app.route("/pricing")
 def pricing():
     platform = request.args.get("platform", "All")
@@ -330,9 +386,128 @@ def pricing():
       </div>
     </div>
     """
-    return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="pricing", notice=SYSTEM_NOTICE)
+    return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="pricing", notice=get_setting("system_notice"))
 
 
+# ==========================================
+# MỤC 2: NẠP TIỀN VIETQR TỰ ĐỘNG
+# ==========================================
+@app.route("/deposit", methods=["GET", "POST"])
+@login_required
+def deposit():
+    user = current_user()
+    bank_id = get_setting("bank_id", "MB")
+    account_no = get_setting("account_no", "0987654321")
+    account_name = get_setting("account_name", "NGUYEN HUU PHAT")
+
+    if request.method == "POST":
+        amount = int(request.form.get("amount", 0))
+        if amount < 10000:
+            flash("Số tiền nạp tối thiểu là 10.000đ!", "error")
+            return redirect(url_for("deposit"))
+
+        code = f"NAP{user.username.upper()}{datetime.now(VN_TZ).strftime('%H%M%S')}"
+        dep = Deposit(user_id=user.id, amount=amount, transfer_code=code, status="Chờ duyệt")
+        db.session.add(dep)
+        db.session.commit()
+        flash(f"Đã tạo lệnh nạp {amount:,}đ. Quét mã QR bên dưới và chuyển đúng nội dung {code}!", "success")
+        return redirect(url_for("deposit", dep_id=dep.id))
+
+    active_dep = None
+    dep_id = request.args.get("dep_id", type=int)
+    if dep_id:
+        active_dep = Deposit.query.filter_by(id=dep_id, user_id=user.id).first()
+    if not active_dep:
+        active_dep = Deposit.query.filter_by(user_id=user.id, status="Chờ duyệt").order_by(Deposit.id.desc()).first()
+
+    qr_url = ""
+    if active_dep:
+        qr_url = (
+            f"https://img.vietqr.io/image/{bank_id}-{account_no}-compact2.png"
+            f"?amount={active_dep.amount}&addInfo={quote(active_dep.transfer_code)}&accountName={quote(account_name)}"
+        )
+
+    history = Deposit.query.filter_by(user_id=user.id).order_by(Deposit.id.desc()).limit(15).all()
+
+    body = render_template_string(
+        """
+        <div class="grid">
+          <div class="card">
+            <h2>💳 Tạo lệnh nạp tiền VietQR</h2>
+            <form method="POST">
+              <label>Số tiền muốn nạp (VNĐ - tối thiểu 10.000đ)</label>
+              <input type="number" name="amount" value="50000" min="10000" step="5000" required>
+              <button type="submit" class="btn btn-primary">Tạo mã QR chuyển khoản</button>
+            </form>
+
+            {% if active_dep %}
+              <hr style="border-color:#334155;margin:18px 0;">
+              <div class="qr-wrap">
+                <img src="{{ qr_url }}" alt="VietQR">
+                <p style="font-size:12px;margin-top:6px;font-weight:700;">Mở App Ngân hàng quét mã để thanh toán</p>
+              </div>
+              <div class="bank-info">
+                <div>Ngân hàng: <b>{{ bank_id }}</b></div>
+                <div>Số tài khoản: <b>{{ account_no }}</b></div>
+                <div>Chủ tài khoản: <b>{{ account_name }}</b></div>
+                <div>Số tiền: <b>{{ "{:,}".format(active_dep.amount) }}đ</b></div>
+                <div>Nội dung CK bắt buộc: <b style="color:#facc15;">{{ active_dep.transfer_code }}</b></div>
+              </div>
+            {% endif %}
+          </div>
+
+          <div class="card">
+            <h2>📜 Lịch sử nạp tiền của bạn</h2>
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Mã lệnh</th>
+                    <th>Số tiền</th>
+                    <th>Nội dung CK</th>
+                    <th>Trạng thái</th>
+                    <th>Thời gian</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for d in history %}
+                    <tr>
+                      <td>#{{ d.id }}</td>
+                      <td><b>{{ "{:,}".format(d.amount) }}đ</b></td>
+                      <td><a href="/deposit?dep_id={{ d.id }}" style="color:#38bdf8;">{{ d.transfer_code }}</a></td>
+                      <td>
+                        {% if d.status == 'Đã duyệt' %}
+                          <span class="tag t-done">Đã duyệt</span>
+                        {% elif d.status == 'Từ chối' %}
+                          <span class="tag t-bad">Từ chối</span>
+                        {% else %}
+                          <span class="tag t-wait">Chờ duyệt</span>
+                        {% endif %}
+                      </td>
+                      <td>{{ d.created_at }}</td>
+                    </tr>
+                  {% else %}
+                    <tr><td colspan="5" style="text-align:center;color:#94a3b8;padding:20px;">Chưa có giao dịch nạp nào</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        """,
+        active_dep=active_dep,
+        qr_url=qr_url,
+        bank_id=bank_id,
+        account_no=account_no,
+        account_name=account_name,
+        history=history,
+    )
+    return render_template_string(BASE_HTML, content=body, user=user, active_nav="deposit", notice=get_setting("system_notice"))
+
+
+# ==========================================
+# TRANG CHỦ: TẠO ĐƠN + LỌC NỀN TẢNG + THỐNG KÊ
+# ==========================================
 @app.route("/", methods=["GET", "POST"])
 def index():
     user = current_user()
@@ -370,7 +545,7 @@ def index():
         total_price = quantity * srv.price_per_unit
         if user.balance < total_price:
             flash(f"Số dư không đủ! Cần {total_price:,}đ, hiện có {user.balance:,}đ.", "error")
-            return redirect(url_for("index", platform=selected_platform))
+            return redirect(url_for("deposit"))
 
         user.balance -= total_price
         order = Order(
@@ -387,20 +562,16 @@ def index():
         return redirect(url_for("index", platform=selected_platform))
 
     orders = []
-    total_orders = 0
-    running_orders = 0
-    total_spent = 0
+    stats_html = ""
     if user:
         orders = Order.query.filter_by(user_id=user.id).order_by(Order.id.desc()).limit(25).all()
         all_u_orders = Order.query.filter_by(user_id=user.id).all()
         total_orders = len(all_u_orders)
         running_orders = sum(1 for o in all_u_orders if o.status == "Đang xử lý")
         total_spent = sum(o.total_price for o in all_u_orders if o.status != "Đã hủy")
-
-    stats_html = ""
-    if user:
         stats_html = f"""
         <div class="stats">
+          <div class="stat"><span>Số dư hiện tại</span><b>{user.balance:,}đ</b></div>
           <div class="stat"><span>Tổng đơn đã tạo</span><b>{total_orders}</b></div>
           <div class="stat"><span>Đơn đang xử lý</span><b>{running_orders}</b></div>
           <div class="stat"><span>Tổng chi tiêu</span><b>{total_spent:,}đ</b></div>
@@ -448,7 +619,7 @@ def index():
           <div class="card">
             <h2>📋 Lịch sử đơn hàng của bạn</h2>
             {% if not user %}
-              <p style="color:#94a3b8;font-size:14px;">Vui lòng <a href="/login" style="color:#38bdf8;">đăng nhập</a> để xem lịch sử đơn hàng.</p>
+              <p style="color:#94a3b8;font-size:14px;">Vui lòng <a href="/login" style="color:#38bdf8;">đăng nhập</a> để đặt đơn và xem lịch sử.</p>
             {% else %}
               <div style="overflow-x:auto;">
                 <table>
@@ -469,4 +640,69 @@ def index():
                         <td><b>[{{ o.service.platform }}]</b> {{ o.service.name }}</td>
                         <td class="link-cell"><a href="{{ o.target_link }}" target="_blank" style="color:#38bdf8;">{{ o.target_link }}</a></td>
                         <td>{{ o.quantity }}</td>
-                        <td>{{ "{:,}".format(o.total_
+                        <td>{{ "{:,}".format(o.total_price) }}đ</td>
+                        <td>
+                          {% if o.status == 'Hoàn thành' %}
+                            <span class="tag t-done">Hoàn thành</span>
+                          {% elif o.status == 'Đã hủy' %}
+                            <span class="tag t-bad">Đã hủy</span>
+                          {% else %}
+                            <span class="tag t-wait">Đang xử lý</span>
+                          {% endif %}
+                        </td>
+                      </tr>
+                    {% else %}
+                      <tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:20px;">Chưa có đơn hàng nào</td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+
+        <script>
+          const sel = document.getElementById('serviceSelect');
+          const qty = document.getElementById('qtyInput');
+          const totalEst = document.getElementById('totalEst');
+          const srvHint = document.getElementById('srvHint');
+
+          function calc() {
+            const opt = sel.options[sel.selectedIndex];
+            if (!opt) {
+              srvHint.textContent = '';
+              totalEst.textContent = '0đ';
+              return;
+            }
+            const price = Number(opt.dataset.price || 0);
+            const min = Number(opt.dataset.min || 1);
+            const max = Number(opt.dataset.max || 100000);
+            const note = opt.dataset.note || '';
+            srvHint.textContent = `Min: ${min} | Max: ${max} | ${note}`;
+            const n = Math.max(0, Number(qty.value || 0));
+            totalEst.textContent = (n * price).toLocaleString('vi-VN') + 'đ';
+          }
+          sel.addEventListener('change', calc);
+          qty.addEventListener('input', calc);
+          calc();
+        </script>
+        """,
+        stats_html=stats_html,
+        tabs_html=tabs_html,
+        services=services,
+        orders=orders,
+        user=user,
+    )
+    return render_template_string(BASE_HTML, content=body, user=user, active_nav="home", notice=get_setting("system_notice"))
+
+
+# ==========================================
+# QUẢN TRỊ ADMIN (DUYỆT NẠP + ĐƠN + CẤU HÌNH)
+# ==========================================
+@app.route("/admin", methods=["GET", "POST"])
+@admin_required
+def admin():
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "topup":
+            uname =
