@@ -1,5 +1,6 @@
 import os
 import hmac
+import requests
 from urllib.parse import quote
 from datetime import datetime, timezone, timedelta
 from functools import wraps
@@ -11,6 +12,8 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "tang-tuong-tac-2026-secret-change-me")
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "change-this-webhook-token")
 ADMIN_DEFAULT_PASS = os.environ.get("ADMIN_DEFAULT_PASS", "123456")
+SMM_API_URL = os.environ.get("SMM_API_URL", "").strip()
+SMM_API_KEY = os.environ.get("SMM_API_KEY", "").strip()
 
 basedir = os.path.abspath(os.path.dirname(__file__))
 db_url = os.environ.get("DATABASE_URL")
@@ -35,6 +38,9 @@ def now_str():
     return datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
+# ==========================================
+# DATABASE MODELS
+# ==========================================
 class Setting(db.Model):
     key = db.Column(db.String(60), primary_key=True)
     value = db.Column(db.String(500), nullable=False)
@@ -58,6 +64,7 @@ class Service(db.Model):
     price_per_unit = db.Column(db.Integer, nullable=False)
     min_qty = db.Column(db.Integer, default=10)
     max_qty = db.Column(db.Integer, default=10000)
+    provider_service_id = db.Column(db.String(40), default="")
     note = db.Column(db.String(200), default="")
     active = db.Column(db.Boolean, default=True)
 
@@ -70,6 +77,7 @@ class Order(db.Model):
     quantity = db.Column(db.Integer, nullable=False)
     total_price = db.Column(db.BigInteger, nullable=False)
     profit = db.Column(db.BigInteger, default=0)
+    provider_order_id = db.Column(db.String(80), default="")
     status = db.Column(db.String(30), default="Đang xử lý")
     created_at = db.Column(db.String(25), default=now_str)
 
@@ -81,6 +89,7 @@ class Deposit(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
     amount = db.Column(db.BigInteger, nullable=False)
     transfer_code = db.Column(db.String(60), unique=True, nullable=False)
+    tx_ref = db.Column(db.String(120), unique=True, nullable=True)
     method = db.Column(db.String(30), default="VietQR")
     status = db.Column(db.String(30), default="Chờ duyệt")
     created_at = db.Column(db.String(25), default=now_str)
@@ -106,7 +115,7 @@ def init_db():
             "bank_id": "MB",
             "account_no": "0987654321",
             "account_name": "NGUYEN HUU PHAT",
-            "system_notice": "Hệ thống hoạt động 24/7. Nạp tiền chuyển khoản đúng mã nội dung để cộng ví nhanh nhất.",
+            "system_notice": "Hệ thống hoạt động 24/7. Nạp tiền chuyển khoản đúng mã nội dung để cộng ví tự động.",
         }
         for k, v in defaults.items():
             if not Setting.query.get(k):
@@ -170,6 +179,53 @@ def admin_required(f):
     return decorated
 
 
+# ==========================================
+# SMM PROVIDER API HELPERS (STANDARD v2)
+# ==========================================
+def smm_provider_configured(srv):
+    return bool(SMM_API_URL and SMM_API_KEY and srv.provider_service_id)
+
+
+def smm_create_order(srv, link, quantity):
+    payload = {
+        "key": SMM_API_KEY,
+        "action": "add",
+        "service": srv.provider_service_id,
+        "link": link,
+        "quantity": quantity,
+    }
+    resp = requests.post(SMM_API_URL, data=payload, timeout=15)
+    resp.raise_for_status()
+    data = resp.json()
+    order_id = data.get("order")
+    if not order_id:
+        raise RuntimeError(data.get("error") or "Provider did not return order id")
+    return str(order_id)
+
+
+def smm_fetch_status(provider_order_id):
+    payload = {
+        "key": SMM_API_KEY,
+        "action": "status",
+        "order": provider_order_id,
+    }
+    resp = requests.post(SMM_API_URL, data=payload, timeout=15)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def map_provider_status(raw_status):
+    s = str(raw_status or "").strip().lower()
+    if s in {"completed", "complete", "done", "finished"}:
+        return "Hoàn thành"
+    if s in {"canceled", "cancelled", "refunded", "partial", "fail", "failed"}:
+        return "Đã hủy"
+    return "Đang xử lý"
+
+
+# ==========================================
+# UI TEMPLATE
+# ==========================================
 BASE_HTML = """
 <!DOCTYPE html>
 <html lang="vi">
@@ -192,7 +248,7 @@ BASE_HTML = """
   }
   nav a:hover, nav a.active { color: #fff; background: #0284c7; }
   .wallet { background: #064e3b; color: #6ee7b7; padding: 7px 12px; border-radius: 8px; font-weight: 700; font-size: 13px; }
-  .wrap { max-width: 1220px; margin: 20px auto; padding: 0 16px; }
+  .wrap { max-width: 1240px; margin: 20px auto; padding: 0 16px; }
   .notice {
     background: rgba(2, 132, 199, 0.14); border: 1px solid #0284c7; color: #bae6fd;
     padding: 11px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 13.5px;
@@ -505,18 +561,39 @@ def deposit():
     return render_template_string(BASE_HTML, content=body, user=user, active_nav="deposit", notice=get_setting("system_notice"))
 
 
+def _extract_webhook_token():
+    auth = request.headers.get("Authorization", "")
+    if auth.lower().startswith(("apikey ", "bearer ")):
+        return auth.split(" ", 1)[1].strip()
+    return (request.headers.get("X-Webhook-Token") or request.args.get("token") or "").strip()
+
+
 @app.route("/api/webhook/deposit", methods=["POST"])
 def webhook_deposit():
-    token = request.headers.get("X-Webhook-Token") or request.args.get("token") or ""
-    if not hmac.compare_digest(token, WEBHOOK_SECRET):
+    token = _extract_webhook_token()
+    if not token or not hmac.compare_digest(token, WEBHOOK_SECRET):
         return jsonify({"ok": False, "error": "unauthorized"}), 401
 
     data = request.get_json(silent=True) or {}
-    content = str(data.get("content") or data.get("description") or "").upper()
-    amount = int(data.get("amount") or data.get("transferAmount") or 0)
+    content = str(
+        data.get("content")
+        or data.get("description")
+        or data.get("transferContent")
+        or ""
+    ).upper()
+    amount = int(float(data.get("amount") or data.get("transferAmount") or 0))
+    tx_ref = str(
+        data.get("id")
+        or data.get("referenceCode")
+        or data.get("code")
+        or ""
+    ).strip() or None
 
     if amount <= 0 or not content:
         return jsonify({"ok": False, "error": "invalid_payload"}), 400
+
+    if tx_ref and Deposit.query.filter_by(tx_ref=tx_ref).first():
+        return jsonify({"ok": True, "duplicate": True, "tx_ref": tx_ref}), 200
 
     pending_deposits = Deposit.query.filter_by(status="Chờ duyệt").order_by(Deposit.id.asc()).all()
     matched = None
@@ -528,18 +605,20 @@ def webhook_deposit():
     if not matched:
         return jsonify({"ok": False, "error": "no_matching_pending_deposit"}), 404
 
-    updated = (
-        User.query.filter_by(id=matched.user_id)
-        .update({User.balance: User.balance + amount}, synchronize_session=False)
+    claimed = (
+        Deposit.query.filter(Deposit.id == matched.id, Deposit.status == "Chờ duyệt")
+        .update({"status": "Đã duyệt", "method": "AutoWebhook", "tx_ref": tx_ref}, synchronize_session=False)
     )
-    if updated == 0:
+    if claimed == 0:
         db.session.rollback()
-        return jsonify({"ok": False, "error": "user_not_found"}), 404
+        return jsonify({"ok": True, "already_processed": True, "deposit_id": matched.id}), 200
 
-    matched.status = "Đã duyệt"
-    matched.method = "AutoWebhook"
+    User.query.filter_by(id=matched.user_id).update(
+        {User.balance: User.balance + amount},
+        synchronize_session=False,
+    )
     db.session.commit()
-    return jsonify({"ok": True, "deposit_id": matched.id, "credited": amount, "user": matched.user.username})
+    return jsonify({"ok": True, "deposit_id": matched.id, "credited": amount, "user": matched.user.username}), 200
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -598,8 +677,25 @@ def index():
             status="Đang xử lý",
         )
         db.session.add(order)
-        db.session.commit()
-        flash(f"Tạo đơn #{order.id} thành công! Đã trừ {total_price:,}đ.", "success")
+        db.session.flush()
+
+        if smm_provider_configured(srv):
+            try:
+                order.provider_order_id = smm_create_order(srv, target_link, quantity)
+                db.session.commit()
+                flash(f"Tạo đơn #{order.id} (Mã NCC #{order.provider_order_id}) thành công!", "success")
+            except Exception as exc:
+                order.status = "Đã hủy"
+                User.query.filter_by(id=user.id).update(
+                    {User.balance: User.balance + total_price},
+                    synchronize_session=False,
+                )
+                db.session.commit()
+                flash(f"Lỗi gửi đơn tới nhà cung cấp ({exc}). Đã tự hoàn {total_price:,}đ vào ví.", "error")
+        else:
+            db.session.commit()
+            flash(f"Tạo đơn #{order.id} thành công! Đã trừ {total_price:,}đ.", "success")
+
         return redirect(url_for("index", platform=selected_platform))
 
     orders = []
@@ -768,6 +864,7 @@ def admin():
             price_per_unit = int(request.form.get("price_per_unit", 0))
             min_qty = int(request.form.get("min_qty", 10))
             max_qty = int(request.form.get("max_qty", 10000))
+            provider_service_id = request.form.get("provider_service_id", "").strip()
             note = request.form.get("note", "").strip()
             if name and price_per_unit > 0:
                 db.session.add(
@@ -778,6 +875,7 @@ def admin():
                         price_per_unit=price_per_unit,
                         min_qty=max(1, min_qty),
                         max_qty=max(min_qty, max_qty),
+                        provider_service_id=provider_service_id,
                         note=note,
                         active=True,
                     )
@@ -869,6 +967,8 @@ def admin():
                 </select>
                 <label>Tên gói dịch vụ</label>
                 <input type="text" name="name" placeholder="VD: Tăng View TikTok Nhanh" required>
+                <label>Mã dịch vụ trên API NCC (để trống nếu chạy tay)</label>
+                <input type="text" name="provider_service_id" placeholder="VD: 102">
                 <label>Giá vốn / 1 đơn vị (VNĐ)</label>
                 <input type="number" name="cost_per_unit" value="5" min="0" required>
                 <label>Giá bán khách / 1 đơn vị (VNĐ)</label>
@@ -920,7 +1020,10 @@ def admin():
 
           <div>
             <div class="card">
-              <h2>🛠️ Quản lý tất cả đơn hàng</h2>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                <h2 style="margin-bottom:0;">🛠️ Quản lý tất cả đơn hàng</h2>
+                <a href="/admin/orders/sync" class="btn btn-sm btn-primary">Đồng bộ trạng thái API</a>
+              </div>
               <div style="overflow-x:auto;">
                 <table>
                   <thead>
@@ -930,7 +1033,7 @@ def admin():
                       <th>Dịch vụ</th>
                       <th>Link</th>
                       <th>SL / Tiền</th>
-                      <th>Lãi</th>
+                      <th>NCC</th>
                       <th>Trạng thái</th>
                       <th>Thao tác</th>
                     </tr>
@@ -943,7 +1046,7 @@ def admin():
                         <td><b>[{{ o.service.platform }}]</b> {{ o.service.name }}</td>
                         <td class="link-cell"><a href="{{ o.target_link }}" target="_blank" style="color:#38bdf8;">{{ o.target_link }}</a></td>
                         <td>{{ o.quantity }} / {{ "{:,}".format(o.total_price) }}đ</td>
-                        <td>{{ "{:,}".format(o.profit) }}đ</td>
+                        <td>{{ o.provider_order_id or '-' }}</td>
                         <td>{{ o.status }}</td>
                         <td>
                           {% if o.status == 'Đang xử lý' %}
@@ -968,8 +1071,8 @@ def admin():
                     <tr>
                       <th>Nền tảng</th>
                       <th>Tên gói</th>
+                      <th>Mã NCC</th>
                       <th>Vốn / Bán</th>
-                      <th>Min - Max</th>
                       <th>Trạng thái</th>
                       <th>Thao tác</th>
                     </tr>
@@ -979,8 +1082,8 @@ def admin():
                       <tr>
                         <td><b>{{ s.platform }}</b></td>
                         <td>{{ s.name }}</td>
+                        <td>{{ s.provider_service_id or '-' }}</td>
                         <td>{{ s.cost_per_unit }}đ / <b>{{ s.price_per_unit }}đ</b></td>
-                        <td>{{ s.min_qty }} - {{ s.max_qty }}</td>
                         <td>{{ 'Bật' if s.active else 'Tắt' }}</td>
                         <td>
                           <a href="/admin/service/{{ s.id }}/toggle" class="btn btn-sm btn-primary">{{ 'Tắt' if s.active else 'Bật' }}</a>
@@ -1010,6 +1113,37 @@ def admin():
     return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="admin", notice=get_setting("system_notice"))
 
 
+@app.route("/admin/orders/sync")
+@admin_required
+def admin_sync_orders():
+    if not (SMM_API_URL and SMM_API_KEY):
+        flash("Chưa cấu hình SMM_API_URL hoặc SMM_API_KEY trên Render!", "error")
+        return redirect(url_for("admin"))
+
+    running = Order.query.filter(Order.status == "Đang xử lý", Order.provider_order_id != "").all()
+    updated_count = 0
+    for o in running:
+        try:
+            info = smm_fetch_status(o.provider_order_id)
+            mapped = map_provider_status(info.get("status"))
+            if mapped == "Hoàn thành":
+                o.status = "Hoàn thành"
+                updated_count += 1
+            elif mapped == "Đã hủy":
+                o.status = "Đã hủy"
+                User.query.filter_by(id=o.user_id).update(
+                    {User.balance: User.balance + o.total_price},
+                    synchronize_session=False,
+                )
+                updated_count += 1
+        except Exception:
+            continue
+
+    db.session.commit()
+    flash(f"Đã đồng bộ {updated_count} đơn hàng từ nhà cung cấp.", "success")
+    return redirect(url_for("admin"))
+
+
 @app.route("/admin/service/<int:srv_id>/toggle")
 @admin_required
 def admin_toggle_service(srv_id):
@@ -1026,9 +1160,13 @@ def admin_deposit_action(dep_id, act):
     d = Deposit.query.get_or_404(dep_id)
     if d.status == "Chờ duyệt":
         if act == "approve":
-            d.status = "Đã duyệt"
-            User.query.filter_by(id=d.user_id).update({User.balance: User.balance + d.amount}, synchronize_session=False)
-            flash(f"Đã duyệt nạp #{d.id} và cộng {d.amount:,}đ cho {d.user.username}.", "success")
+            claimed = (
+                Deposit.query.filter(Deposit.id == d.id, Deposit.status == "Chờ duyệt")
+                .update({"status": "Đã duyệt", "method": "ManualApprove"}, synchronize_session=False)
+            )
+            if claimed:
+                User.query.filter_by(id=d.user_id).update({User.balance: User.balance + d.amount}, synchronize_session=False)
+                flash(f"Đã duyệt nạp #{d.id} và cộng {d.amount:,}đ cho {d.user.username}.", "success")
         elif act == "reject":
             d.status = "Từ chối"
             flash(f"Đã từ chối lệnh nạp #{d.id}.", "error")
