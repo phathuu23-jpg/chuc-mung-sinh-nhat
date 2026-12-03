@@ -1,20 +1,23 @@
 import os
+import hmac
 from urllib.parse import quote
 from datetime import datetime, timezone, timedelta
 from functools import wraps
-from flask import Flask, request, redirect, url_for, session, render_template_string, flash
+from flask import Flask, request, redirect, url_for, session, render_template_string, flash, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "tang-tuong-tac-2026-secret")
+app.secret_key = os.environ.get("SECRET_KEY", "tang-tuong-tac-2026-secret-change-me")
+WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "change-this-webhook-token")
+ADMIN_DEFAULT_PASS = os.environ.get("ADMIN_DEFAULT_PASS", "123456")
 
 basedir = os.path.abspath(os.path.dirname(__file__))
 db_url = os.environ.get("DATABASE_URL")
 if db_url and db_url.startswith("postgres://"):
     db_url = db_url.replace("postgres://", "postgresql://", 1)
 
-app.config["SQLALCHEMY_DATABASE_URI"] = db_url or ("sqlite:///" + os.path.join(basedir, "smm_app.db"))
+app.config["SQLALCHEMY_DATABASE_URI"] = db_url or ("sqlite:///" + os.path.join(basedir, "smm_live.db"))
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db = SQLAlchemy(app)
@@ -47,10 +50,12 @@ class Service(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     platform = db.Column(db.String(30), nullable=False)  # TikTok, Facebook, Shopee
     name = db.Column(db.String(120), nullable=False)
-    price_per_unit = db.Column(db.Integer, nullable=False)
+    cost_per_unit = db.Column(db.Integer, default=0)   # Giá vốn / 1 đơn vị
+    price_per_unit = db.Column(db.Integer, nullable=False)  # Giá bán khách / 1 đơn vị
     min_qty = db.Column(db.Integer, default=10)
     max_qty = db.Column(db.Integer, default=10000)
     note = db.Column(db.String(200), default="")
+    active = db.Column(db.Boolean, default=True)
 
 
 class Order(db.Model):
@@ -60,6 +65,7 @@ class Order(db.Model):
     target_link = db.Column(db.String(500), nullable=False)
     quantity = db.Column(db.Integer, nullable=False)
     total_price = db.Column(db.Integer, nullable=False)
+    profit = db.Column(db.Integer, default=0)
     status = db.Column(db.String(30), default="Đang xử lý")
     created_at = db.Column(db.String(25), default=now_str)
 
@@ -71,6 +77,7 @@ class Deposit(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
     amount = db.Column(db.Integer, nullable=False)
     transfer_code = db.Column(db.String(60), unique=True, nullable=False)
+    method = db.Column(db.String(30), default="VietQR")  # VietQR, AutoWebhook, Manual
     status = db.Column(db.String(30), default="Chờ duyệt")  # Chờ duyệt, Đã duyệt, Từ chối
     created_at = db.Column(db.String(25), default=now_str)
 
@@ -95,7 +102,7 @@ def init_db():
             "bank_id": "MB",
             "account_no": "0987654321",
             "account_name": "NGUYEN HUU PHAT",
-            "system_notice": "Khung giờ chạy ổn định: 00h - 23h30 (VN). Vui lòng để link & bài viết/video ở chế độ Công khai trước khi đặt đơn.",
+            "system_notice": "Hệ thống hoạt động 24/7. Nạp tiền chuyển khoản đúng mã nội dung để cộng ví nhanh nhất.",
         }
         for k, v in defaults.items():
             if not Setting.query.get(k):
@@ -104,8 +111,8 @@ def init_db():
         if not User.query.filter_by(username="admin").first():
             admin = User(
                 username="admin",
-                password_hash=generate_password_hash("123456"),
-                balance=1000000,
+                password_hash=generate_password_hash(ADMIN_DEFAULT_PASS),
+                balance=0,
                 is_admin=True,
             )
             demo = User(
@@ -118,13 +125,13 @@ def init_db():
 
         if Service.query.count() == 0:
             services = [
-                Service(platform="TikTok", name="Tăng Like Video TikTok", price_per_unit=25, min_qty=20, max_qty=50000, note="Link công khai, tốc độ nhanh"),
-                Service(platform="TikTok", name="Tăng Share Video TikTok", price_per_unit=30, min_qty=20, max_qty=20000, note="Hỗ trợ đẩy xu hướng"),
-                Service(platform="TikTok", name="Tăng Follow Kênh TikTok", price_per_unit=45, min_qty=50, max_qty=20000, note="Không cần mật khẩu"),
-                Service(platform="Facebook", name="Tăng Like Bài Viết FB", price_per_unit=20, min_qty=20, max_qty=30000, note="Bài viết để chế độ Công khai"),
-                Service(platform="Facebook", name="Tăng Share Bài Viết FB", price_per_unit=60, min_qty=10, max_qty=10000, note="Chia sẻ tài khoản thật"),
-                Service(platform="Shopee", name="Tăng Like Sản Phẩm Shopee", price_per_unit=15, min_qty=20, max_qty=10000, note="Dán link sản phẩm Shopee"),
-                Service(platform="Shopee", name="Tăng Theo Dõi Shop Shopee", price_per_unit=35, min_qty=20, max_qty=10000, note="Tăng uy tín gian hàng"),
+                Service(platform="TikTok", name="Tăng Like Video TikTok", cost_per_unit=12, price_per_unit=25, min_qty=20, max_qty=50000, note="Link công khai, tốc độ nhanh"),
+                Service(platform="TikTok", name="Tăng Share Video TikTok", cost_per_unit=15, price_per_unit=30, min_qty=20, max_qty=20000, note="Hỗ trợ đẩy xu hướng"),
+                Service(platform="TikTok", name="Tăng Follow Kênh TikTok", cost_per_unit=25, price_per_unit=45, min_qty=50, max_qty=20000, note="Không cần mật khẩu"),
+                Service(platform="Facebook", name="Tăng Like Bài Viết FB", cost_per_unit=10, price_per_unit=20, min_qty=20, max_qty=30000, note="Bài viết để chế độ Công khai"),
+                Service(platform="Facebook", name="Tăng Share Bài Viết FB", cost_per_unit=35, price_per_unit=60, min_qty=10, max_qty=10000, note="Chia sẻ tài khoản thật"),
+                Service(platform="Shopee", name="Tăng Like Sản Phẩm Shopee", cost_per_unit=8, price_per_unit=15, min_qty=20, max_qty=10000, note="Dán link sản phẩm Shopee"),
+                Service(platform="Shopee", name="Tăng Theo Dõi Shop Shopee", cost_per_unit=20, price_per_unit=35, min_qty=20, max_qty=10000, note="Tăng uy tín gian hàng"),
             ]
             db.session.add_all(services)
         db.session.commit()
@@ -181,7 +188,7 @@ BASE_HTML = """
   }
   nav a:hover, nav a.active { color: #fff; background: #0284c7; }
   .wallet { background: #064e3b; color: #6ee7b7; padding: 7px 12px; border-radius: 8px; font-weight: 700; font-size: 13px; }
-  .wrap { max-width: 1180px; margin: 20px auto; padding: 0 16px; }
+  .wrap { max-width: 1220px; margin: 20px auto; padding: 0 16px; }
   .notice {
     background: rgba(2, 132, 199, 0.14); border: 1px solid #0284c7; color: #bae6fd;
     padding: 11px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 13.5px;
@@ -276,9 +283,6 @@ BASE_HTML = """
 """
 
 
-# ==========================================
-# AUTH
-# ==========================================
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
@@ -294,11 +298,11 @@ def login():
             if User.query.filter_by(username=username).first():
                 flash("Tên tài khoản đã tồn tại!", "error")
                 return redirect(url_for("login"))
-            u = User(username=username, password_hash=generate_password_hash(password), balance=10000)
+            u = User(username=username, password_hash=generate_password_hash(password), balance=0)
             db.session.add(u)
             db.session.commit()
             session["user_id"] = u.id
-            flash("Đăng ký thành công! Tặng bạn 10.000đ trải nghiệm.", "success")
+            flash("Đăng ký tài khoản thành công!", "success")
             return redirect(url_for("index"))
 
         u = User.query.filter_by(username=username).first()
@@ -313,16 +317,13 @@ def login():
     body = """
     <div style="max-width:420px;margin:20px auto;" class="card">
       <h2>Đăng nhập / Tạo tài khoản</h2>
-      <p style="font-size:12.5px;color:#94a3b8;margin-bottom:14px;">
-        Tài khoản test: <b>user1</b> / <b>123456</b> (50.000đ) hoặc Admin: <b>admin</b> / <b>123456</b>
-      </p>
       <form method="POST">
         <label>Tên đăng nhập</label>
         <input type="text" name="username" required>
         <label>Mật khẩu</label>
         <input type="password" name="password" required>
         <button type="submit" name="mode" value="login" class="btn btn-primary" style="margin-bottom:10px;">Đăng nhập</button>
-        <button type="submit" name="mode" value="register" class="btn" style="background:#334155;color:#fff;">Đăng ký mới (+10.000đ)</button>
+        <button type="submit" name="mode" value="register" class="btn" style="background:#334155;color:#fff;">Đăng ký tài khoản mới</button>
       </form>
     </div>
     """
@@ -335,18 +336,15 @@ def logout():
     return redirect(url_for("index"))
 
 
-# ==========================================
-# MỤC 3: BẢNG GIÁ CHI TIẾT
-# ==========================================
 @app.route("/pricing")
 def pricing():
     platform = request.args.get("platform", "All")
     platforms = ["All", "TikTok", "Facebook", "Shopee"]
     if platform in ["TikTok", "Facebook", "Shopee"]:
-        services = Service.query.filter_by(platform=platform).order_by(Service.id.asc()).all()
+        services = Service.query.filter_by(platform=platform, active=True).order_by(Service.id.asc()).all()
     else:
         platform = "All"
-        services = Service.query.order_by(Service.platform.asc(), Service.id.asc()).all()
+        services = Service.query.filter_by(active=True).order_by(Service.platform.asc(), Service.id.asc()).all()
 
     tabs_html = "".join(
         f'<a class="tab-btn {"active" if p == platform else ""}" href="/pricing?platform={p}">{"Tất cả" if p == "All" else p}</a>'
@@ -389,9 +387,6 @@ def pricing():
     return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="pricing", notice=get_setting("system_notice"))
 
 
-# ==========================================
-# MỤC 2: NẠP TIỀN VIETQR TỰ ĐỘNG
-# ==========================================
 @app.route("/deposit", methods=["GET", "POST"])
 @login_required
 def deposit():
@@ -406,11 +401,12 @@ def deposit():
             flash("Số tiền nạp tối thiểu là 10.000đ!", "error")
             return redirect(url_for("deposit"))
 
-        code = f"NAP{user.username.upper()}{datetime.now(VN_TZ).strftime('%H%M%S')}"
-        dep = Deposit(user_id=user.id, amount=amount, transfer_code=code, status="Chờ duyệt")
+        suffix = datetime.now(VN_TZ).strftime("%m%d%H%M%S")
+        code = f"NAP{user.username.upper()}{suffix}"
+        dep = Deposit(user_id=user.id, amount=amount, transfer_code=code, method="VietQR", status="Chờ duyệt")
         db.session.add(dep)
         db.session.commit()
-        flash(f"Đã tạo lệnh nạp {amount:,}đ. Quét mã QR bên dưới và chuyển đúng nội dung {code}!", "success")
+        flash(f"Đã tạo lệnh nạp {amount:,}đ. Chuyển khoản đúng nội dung {code}.", "success")
         return redirect(url_for("deposit", dep_id=dep.id))
 
     active_dep = None
@@ -427,7 +423,7 @@ def deposit():
             f"?amount={active_dep.amount}&addInfo={quote(active_dep.transfer_code)}&accountName={quote(account_name)}"
         )
 
-    history = Deposit.query.filter_by(user_id=user.id).order_by(Deposit.id.desc()).limit(15).all()
+    history = Deposit.query.filter_by(user_id=user.id).order_by(Deposit.id.desc()).limit(20).all()
 
     body = render_template_string(
         """
@@ -451,7 +447,7 @@ def deposit():
                 <div>Số tài khoản: <b>{{ account_no }}</b></div>
                 <div>Chủ tài khoản: <b>{{ account_name }}</b></div>
                 <div>Số tiền: <b>{{ "{:,}".format(active_dep.amount) }}đ</b></div>
-                <div>Nội dung CK bắt buộc: <b style="color:#facc15;">{{ active_dep.transfer_code }}</b></div>
+                <div>Nội dung CK: <b style="color:#facc15;">{{ active_dep.transfer_code }}</b></div>
               </div>
             {% endif %}
           </div>
@@ -506,8 +502,39 @@ def deposit():
 
 
 # ==========================================
-# TRANG CHỦ: TẠO ĐƠN + LỌC NỀN TẢNG + THỐNG KÊ
+# WEBHOOK NẠP TIỀN TỰ ĐỘNG (SEPAY / CASSO / CUSTOM)
+# JSON nhận: {"content": "NAPUSER11203183000", "amount": 50000}
 # ==========================================
+@app.route("/api/webhook/deposit", methods=["POST"])
+def webhook_deposit():
+    token = request.headers.get("X-Webhook-Token") or request.args.get("token") or ""
+    if not hmac.compare_digest(token, WEBHOOK_SECRET):
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
+
+    data = request.get_json(silent=True) or {}
+    content = str(data.get("content") or data.get("description") or "").upper()
+    amount = int(data.get("amount") or data.get("transferAmount") or 0)
+
+    if amount <= 0 or not content:
+        return jsonify({"ok": False, "error": "invalid_payload"}), 400
+
+    pending_deposits = Deposit.query.filter_by(status="Chờ duyệt").order_by(Deposit.id.asc()).all()
+    matched = None
+    for d in pending_deposits:
+        if d.transfer_code.upper() in content and amount >= d.amount:
+            matched = d
+            break
+
+    if not matched:
+        return jsonify({"ok": False, "error": "no_matching_pending_deposit"}), 404
+
+    matched.status = "Đã duyệt"
+    matched.method = "AutoWebhook"
+    matched.user.balance += amount
+    db.session.commit()
+    return jsonify({"ok": True, "deposit_id": matched.id, "credited": amount, "user": matched.user.username})
+
+
 @app.route("/", methods=["GET", "POST"])
 def index():
     user = current_user()
@@ -516,9 +543,9 @@ def index():
         selected_platform = "All"
 
     if selected_platform == "All":
-        services = Service.query.order_by(Service.platform.asc(), Service.id.asc()).all()
+        services = Service.query.filter_by(active=True).order_by(Service.platform.asc(), Service.id.asc()).all()
     else:
-        services = Service.query.filter_by(platform=selected_platform).order_by(Service.id.asc()).all()
+        services = Service.query.filter_by(platform=selected_platform, active=True).order_by(Service.id.asc()).all()
 
     if request.method == "POST":
         if not user:
@@ -529,7 +556,7 @@ def index():
         target_link = request.form.get("target_link", "").strip()
         quantity = int(request.form.get("quantity", 0))
 
-        srv = Service.query.get(service_id)
+        srv = Service.query.filter_by(id=service_id, active=True).first()
         if not srv:
             flash("Gói dịch vụ không hợp lệ!", "error")
             return redirect(url_for("index", platform=selected_platform))
@@ -543,6 +570,8 @@ def index():
             return redirect(url_for("index", platform=selected_platform))
 
         total_price = quantity * srv.price_per_unit
+        profit = max(0, (srv.price_per_unit - srv.cost_per_unit) * quantity)
+
         if user.balance < total_price:
             flash(f"Số dư không đủ! Cần {total_price:,}đ, hiện có {user.balance:,}đ.", "error")
             return redirect(url_for("deposit"))
@@ -554,6 +583,7 @@ def index():
             target_link=target_link,
             quantity=quantity,
             total_price=total_price,
+            profit=profit,
             status="Đang xử lý",
         )
         db.session.add(order)
@@ -696,9 +726,6 @@ def index():
     return render_template_string(BASE_HTML, content=body, user=user, active_nav="home", notice=get_setting("system_notice"))
 
 
-# ==========================================
-# QUẢN TRỊ ADMIN (DUYỆT NẠP + ĐƠN + CẤU HÌNH)
-# ==========================================
 @app.route("/admin", methods=["GET", "POST"])
 @admin_required
 def admin():
@@ -712,8 +739,42 @@ def admin():
                 flash("Tài khoản hoặc số tiền nạp không hợp lệ!", "error")
             else:
                 u.balance += amount
+                db.session.add(
+                    Deposit(
+                        user_id=u.id,
+                        amount=amount,
+                        transfer_code=f"MANUAL{u.id}{datetime.now(VN_TZ).strftime('%H%M%S')}",
+                        method="Manual",
+                        status="Đã duyệt",
+                    )
+                )
                 db.session.commit()
                 flash(f"Đã cộng {amount:,}đ cho {u.username}. Số dư mới: {u.balance:,}đ.", "success")
+        elif action == "add_service":
+            platform = request.form.get("platform", "TikTok")
+            name = request.form.get("name", "").strip()
+            cost_per_unit = int(request.form.get("cost_per_unit", 0))
+            price_per_unit = int(request.form.get("price_per_unit", 0))
+            min_qty = int(request.form.get("min_qty", 10))
+            max_qty = int(request.form.get("max_qty", 10000))
+            note = request.form.get("note", "").strip()
+            if name and price_per_unit > 0:
+                db.session.add(
+                    Service(
+                        platform=platform,
+                        name=name,
+                        cost_per_unit=max(0, cost_per_unit),
+                        price_per_unit=price_per_unit,
+                        min_qty=max(1, min_qty),
+                        max_qty=max(min_qty, max_qty),
+                        note=note,
+                        active=True,
+                    )
+                )
+                db.session.commit()
+                flash(f"Đã thêm gói dịch vụ: {name}", "success")
+            else:
+                flash("Tên gói và đơn giá bán phải hợp lệ!", "error")
         elif action == "config":
             set_setting("bank_id", request.form.get("bank_id", "MB").strip().upper())
             set_setting("account_no", request.form.get("account_no", "").strip())
@@ -725,24 +786,25 @@ def admin():
 
     all_orders = Order.query.order_by(Order.id.desc()).all()
     all_deposits = Deposit.query.order_by(Deposit.id.desc()).limit(30).all()
+    services = Service.query.order_by(Service.platform.asc(), Service.id.asc()).all()
     users = User.query.order_by(User.id.asc()).all()
 
     completed_revenue = sum(o.total_price for o in all_orders if o.status == "Hoàn thành")
+    estimated_profit = sum(o.profit for o in all_orders if o.status != "Đã hủy")
     pending_orders = sum(1 for o in all_orders if o.status == "Đang xử lý")
     pending_deposits = sum(1 for d in all_deposits if d.status == "Chờ duyệt")
-    total_wallet = sum(u.balance for u in users if not u.is_admin)
 
     body = render_template_string(
         """
         <div class="stats">
-          <div class="stat"><span>Doanh thu đơn hoàn thành</span><b>{{ "{:,}".format(completed_revenue) }}đ</b></div>
+          <div class="stat"><span>Doanh thu hoàn thành</span><b>{{ "{:,}".format(completed_revenue) }}đ</b></div>
+          <div class="stat"><span>Lợi nhuận ước tính</span><b>{{ "{:,}".format(estimated_profit) }}đ</b></div>
           <div class="stat"><span>Đơn chờ xử lý</span><b>{{ pending_orders }}</b></div>
-          <div class="stat"><span>Lệnh nạp QR chờ duyệt</span><b>{{ pending_deposits }}</b></div>
-          <div class="stat"><span>Tổng số dư ví khách</span><b>{{ "{:,}".format(total_wallet) }}đ</b></div>
+          <div class="stat"><span>Nạp QR chờ duyệt</span><b>{{ pending_deposits }}</b></div>
         </div>
 
         <div class="card">
-          <h2>💳 Duyệt lệnh nạp tiền VietQR</h2>
+          <h2>💳 Duyệt lệnh nạp tiền</h2>
           <div style="overflow-x:auto;">
             <table>
               <thead>
@@ -751,7 +813,7 @@ def admin():
                   <th>Tài khoản</th>
                   <th>Số tiền</th>
                   <th>Nội dung CK</th>
-                  <th>Thời gian</th>
+                  <th>Kênh</th>
                   <th>Trạng thái</th>
                   <th>Thao tác</th>
                 </tr>
@@ -763,7 +825,7 @@ def admin():
                     <td><b>{{ d.user.username }}</b></td>
                     <td>{{ "{:,}".format(d.amount) }}đ</td>
                     <td>{{ d.transfer_code }}</td>
-                    <td>{{ d.created_at }}</td>
+                    <td>{{ d.method }}</td>
                     <td>{{ d.status }}</td>
                     <td>
                       {% if d.status == 'Chờ duyệt' %}
@@ -784,6 +846,33 @@ def admin():
 
         <div class="grid">
           <div>
+            <div class="card">
+              <h2>➕ Thêm gói dịch vụ mới</h2>
+              <form method="POST">
+                <input type="hidden" name="action" value="add_service">
+                <label>Nền tảng</label>
+                <select name="platform">
+                  <option value="TikTok">TikTok</option>
+                  <option value="Facebook">Facebook</option>
+                  <option value="Shopee">Shopee</option>
+                </select>
+                <label>Tên gói dịch vụ</label>
+                <input type="text" name="name" placeholder="VD: Tăng View TikTok Nhanh" required>
+                <label>Giá vốn / 1 đơn vị (VNĐ)</label>
+                <input type="number" name="cost_per_unit" value="5" min="0" required>
+                <label>Giá bán khách / 1 đơn vị (VNĐ)</label>
+                <input type="number" name="price_per_unit" value="15" min="1" required>
+                <label>Min / Max số lượng</label>
+                <div style="display:flex;gap:8px;">
+                  <input type="number" name="min_qty" value="50" min="1" required style="margin-bottom:14px;">
+                  <input type="number" name="max_qty" value="50000" min="1" required style="margin-bottom:14px;">
+                </div>
+                <label>Ghi chú</label>
+                <input type="text" name="note" placeholder="VD: Chạy tự động, link công khai">
+                <button type="submit" class="btn btn-primary">Lưu gói dịch vụ</button>
+              </form>
+            </div>
+
             <div class="card">
               <h2>💰 Cộng tiền thủ công</h2>
               <form method="POST">
@@ -818,59 +907,106 @@ def admin():
             </div>
           </div>
 
-          <div class="card">
-            <h2>🛠️ Quản lý tất cả đơn hàng</h2>
-            <div style="overflow-x:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Khách</th>
-                    <th>Dịch vụ</th>
-                    <th>Link</th>
-                    <th>SL / Tiền</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for o in orders %}
+          <div>
+            <div class="card">
+              <h2>🛠️ Quản lý tất cả đơn hàng</h2>
+              <div style="overflow-x:auto;">
+                <table>
+                  <thead>
                     <tr>
-                      <td>{{ o.id }}</td>
-                      <td>{{ o.user.username }}</td>
-                      <td><b>[{{ o.service.platform }}]</b> {{ o.service.name }}</td>
-                      <td class="link-cell"><a href="{{ o.target_link }}" target="_blank" style="color:#38bdf8;">{{ o.target_link }}</a></td>
-                      <td>{{ o.quantity }} / {{ "{:,}".format(o.total_price) }}đ</td>
-                      <td>{{ o.status }}</td>
-                      <td>
-                        {% if o.status == 'Đang xử lý' %}
-                          <a href="/admin/order/{{ o.id }}/done" class="btn btn-sm btn-ok">Xong</a>
-                          <a href="/admin/order/{{ o.id }}/cancel" class="btn btn-sm btn-cancel">Hủy & Hoàn</a>
-                        {% else %}
-                          -
-                        {% endif %}
-                      </td>
+                      <th>#</th>
+                      <th>Khách</th>
+                      <th>Dịch vụ</th>
+                      <th>Link</th>
+                      <th>SL / Tiền</th>
+                      <th>Lãi</th>
+                      <th>Trạng thái</th>
+                      <th>Thao tác</th>
                     </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {% for o in orders %}
+                      <tr>
+                        <td>{{ o.id }}</td>
+                        <td>{{ o.user.username }}</td>
+                        <td><b>[{{ o.service.platform }}]</b> {{ o.service.name }}</td>
+                        <td class="link-cell"><a href="{{ o.target_link }}" target="_blank" style="color:#38bdf8;">{{ o.target_link }}</a></td>
+                        <td>{{ o.quantity }} / {{ "{:,}".format(o.total_price) }}đ</td>
+                        <td>{{ "{:,}".format(o.profit) }}đ</td>
+                        <td>{{ o.status }}</td>
+                        <td>
+                          {% if o.status == 'Đang xử lý' %}
+                            <a href="/admin/order/{{ o.id }}/done" class="btn btn-sm btn-ok">Xong</a>
+                            <a href="/admin/order/{{ o.id }}/cancel" class="btn btn-sm btn-cancel">Hủy & Hoàn</a>
+                          {% else %}
+                            -
+                          {% endif %}
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>📦 Danh sách gói dịch vụ</h2>
+              <div style="overflow-x:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Nền tảng</th>
+                      <th>Tên gói</th>
+                      <th>Vốn / Bán</th>
+                      <th>Min - Max</th>
+                      <th>Trạng thái</th>
+                      <th>Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for s in services %}
+                      <tr>
+                        <td><b>{{ s.platform }}</b></td>
+                        <td>{{ s.name }}</td>
+                        <td>{{ s.cost_per_unit }}đ / <b>{{ s.price_per_unit }}đ</b></td>
+                        <td>{{ s.min_qty }} - {{ s.max_qty }}</td>
+                        <td>{{ 'Bật' if s.active else 'Tắt' }}</td>
+                        <td>
+                          <a href="/admin/service/{{ s.id }}/toggle" class="btn btn-sm btn-primary">{{ 'Tắt' if s.active else 'Bật' }}</a>
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
         """,
         orders=all_orders,
         deposits=all_deposits,
+        services=services,
         users=users,
         completed_revenue=completed_revenue,
+        estimated_profit=estimated_profit,
         pending_orders=pending_orders,
         pending_deposits=pending_deposits,
-        total_wallet=total_wallet,
         bank_id=get_setting("bank_id", "MB"),
         account_no=get_setting("account_no", "0987654321"),
         account_name=get_setting("account_name", "NGUYEN HUU PHAT"),
         system_notice=get_setting("system_notice", ""),
     )
     return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="admin", notice=get_setting("system_notice"))
+
+
+@app.route("/admin/service/<int:srv_id>/toggle")
+@admin_required
+def admin_toggle_service(srv_id):
+    s = Service.query.get_or_404(srv_id)
+    s.active = not s.active
+    db.session.commit()
+    flash(f"Đã cập nhật trạng thái gói: {s.name}", "success")
+    return redirect(url_for("admin"))
 
 
 @app.route("/admin/deposit/<int:dep_id>/<act>")
@@ -885,4 +1021,26 @@ def admin_deposit_action(dep_id, act):
         elif act == "reject":
             d.status = "Từ chối"
             flash(f"Đã từ chối lệnh nạp #{d.id}.", "error")
-        db
+        db.session.commit()
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/order/<int:order_id>/<act>")
+@admin_required
+def admin_order_action(order_id, act):
+    o = Order.query.get_or_404(order_id)
+    if o.status == "Đang xử lý":
+        if act == "done":
+            o.status = "Hoàn thành"
+            flash(f"Đơn #{o.id} đã chuyển sang Hoàn thành.", "success")
+        elif act == "cancel":
+            o.status = "Đã hủy"
+            o.user.balance += o.total_price
+            flash(f"Đã hủy đơn #{o.id} và hoàn {o.total_price:,}đ cho {o.user.username}.", "success")
+        db.session.commit()
+    return redirect(url_for("admin"))
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
