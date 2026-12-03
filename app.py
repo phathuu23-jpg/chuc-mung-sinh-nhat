@@ -19,6 +19,9 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 db = SQLAlchemy(app)
 VN_TZ = timezone(timedelta(hours=7))
 
+# Thông báo hiển thị trên trang chủ (để trống "" nếu không cần thông báo)
+SYSTEM_NOTICE = "Khung giờ chạy ổn định: 00h - 23h30 (VN). Vui lòng để link & bài viết/video ở chế độ Công khai trước khi đặt đơn."
+
 
 def now_str():
     return datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
@@ -31,7 +34,7 @@ class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(60), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
-    balance = db.Column(db.Integer, default=0)  # Số dư VNĐ
+    balance = db.Column(db.Integer, default=0)
     is_admin = db.Column(db.Boolean, default=False)
     orders = db.relationship("Order", backref="user", lazy=True)
 
@@ -40,7 +43,7 @@ class Service(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     platform = db.Column(db.String(30), nullable=False)  # TikTok, Facebook, Shopee
     name = db.Column(db.String(120), nullable=False)
-    price_per_unit = db.Column(db.Integer, nullable=False)  # Giá / 1 tương tác (VNĐ)
+    price_per_unit = db.Column(db.Integer, nullable=False)
     min_qty = db.Column(db.Integer, default=10)
     max_qty = db.Column(db.Integer, default=10000)
     note = db.Column(db.String(200), default="")
@@ -53,7 +56,7 @@ class Order(db.Model):
     target_link = db.Column(db.String(500), nullable=False)
     quantity = db.Column(db.Integer, nullable=False)
     total_price = db.Column(db.Integer, nullable=False)
-    status = db.Column(db.String(30), default="Đang xử lý")  # Đang xử lý, Hoàn thành, Đã hủy
+    status = db.Column(db.String(30), default="Đang xử lý")
     created_at = db.Column(db.String(25), default=now_str)
 
     service = db.relationship("Service")
@@ -99,16 +102,6 @@ def current_user():
     return User.query.get(uid) if uid else None
 
 
-def login_required(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if not current_user():
-            flash("Vui lòng đăng nhập để sử dụng.", "error")
-            return redirect(url_for("login"))
-        return f(*args, **kwargs)
-    return decorated
-
-
 def admin_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -135,20 +128,37 @@ BASE_HTML = """
     display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
   }
   .brand { font-size: 18px; font-weight: 800; color: #38bdf8; text-decoration: none; }
-  nav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   nav a {
-    color: #cbd5e1; text-decoration: none; font-size: 14px; font-weight: 600;
+    color: #cbd5e1; text-decoration: none; font-size: 13.5px; font-weight: 600;
     padding: 7px 12px; border-radius: 8px; background: #0f172a;
   }
-  nav a:hover { color: #fff; background: #334155; }
+  nav a:hover, nav a.active { color: #fff; background: #0284c7; }
   .wallet { background: #064e3b; color: #6ee7b7; padding: 7px 12px; border-radius: 8px; font-weight: 700; font-size: 13px; }
-  .wrap { max-width: 1140px; margin: 24px auto; padding: 0 16px; }
-  .grid { display: grid; grid-template-columns: 420px 1fr; gap: 20px; align-items: start; }
+  .wrap { max-width: 1160px; margin: 20px auto; padding: 0 16px; }
+  .notice {
+    background: rgba(2, 132, 199, 0.14); border: 1px solid #0284c7; color: #bae6fd;
+    padding: 11px 16px; border-radius: 10px; margin-bottom: 18px; font-size: 13.5px;
+  }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+  @media (max-width: 650px) { .stats { grid-template-columns: 1fr; } }
+  .stat {
+    background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px 16px;
+  }
+  .stat span { font-size: 12px; color: #94a3b8; display: block; margin-bottom: 4px; }
+  .stat b { font-size: 20px; color: #38bdf8; }
+  .grid { display: grid; grid-template-columns: 430px 1fr; gap: 20px; align-items: start; }
   @media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
   .card {
     background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; margin-bottom: 20px;
   }
   h2 { font-size: 16px; margin-bottom: 14px; color: #f8fafc; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab-btn {
+    padding: 6px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a;
+    color: #cbd5e1; font-size: 12.5px; font-weight: 700; cursor: pointer; text-decoration: none;
+  }
+  .tab-btn.active, .tab-btn:hover { background: #0284c7; border-color: #0284c7; color: #fff; }
   label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
   input, select {
     width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569;
@@ -178,26 +188,30 @@ BASE_HTML = """
   .flash { padding: 12px 14px; border-radius: 10px; margin-bottom: 16px; font-weight: 600; font-size: 14px; }
   .flash-success { background: #14532d; color: #bbf7d0; border: 1px solid #22c55e; }
   .flash-error { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
-  .link-cell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .link-cell { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body>
 <header>
   <a class="brand" href="/">⚡ BOOST247 • TikTok / FB / Shopee</a>
   <nav>
-    <a href="/">Tạo đơn</a>
+    <a href="/" class="{{ 'active' if active_nav == 'home' else '' }}">Tạo đơn</a>
+    <a href="/pricing" class="{{ 'active' if active_nav == 'pricing' else '' }}">Bảng giá</a>
     {% if user %}
       <span class="wallet">Ví: {{ "{:,}".format(user.balance) }}đ ({{ user.username }})</span>
       {% if user.is_admin %}
-        <a href="/admin">Quản trị</a>
+        <a href="/admin" class="{{ 'active' if active_nav == 'admin' else '' }}">Quản trị</a>
       {% endif %}
       <a href="/logout">Đăng xuất</a>
     {% else %}
-      <a href="/login">Đăng nhập / Đăng ký</a>
+      <a href="/login" class="{{ 'active' if active_nav == 'login' else '' }}">Đăng nhập / Đăng ký</a>
     {% endif %}
   </nav>
 </header>
 <div class="wrap">
+  {% if notice %}
+    <div class="notice">📢 {{ notice }}</div>
+  {% endif %}
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       {% for cat, msg in messages %}
@@ -259,7 +273,7 @@ def login():
       </form>
     </div>
     """
-    return render_template_string(BASE_HTML, content=body, user=current_user())
+    return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="login", notice=SYSTEM_NOTICE)
 
 
 @app.route("/logout")
@@ -268,10 +282,68 @@ def logout():
     return redirect(url_for("index"))
 
 
+@app.route("/pricing")
+def pricing():
+    platform = request.args.get("platform", "All")
+    platforms = ["All", "TikTok", "Facebook", "Shopee"]
+    if platform in ["TikTok", "Facebook", "Shopee"]:
+        services = Service.query.filter_by(platform=platform).order_by(Service.id.asc()).all()
+    else:
+        platform = "All"
+        services = Service.query.order_by(Service.platform.asc(), Service.id.asc()).all()
+
+    tabs_html = "".join(
+        f'<a class="tab-btn {"active" if p == platform else ""}" href="/pricing?platform={p}">{"Tất cả" if p == "All" else p}</a>'
+        for p in platforms
+    )
+    rows_html = "".join(
+        f"""
+        <tr>
+          <td><b>{s.platform}</b></td>
+          <td>{s.name}</td>
+          <td><b>{s.price_per_unit:,}đ</b> / 1</td>
+          <td>{s.min_qty:,}</td>
+          <td>{s.max_qty:,}</td>
+          <td>{s.note}</td>
+        </tr>
+        """
+        for s in services
+    )
+    body = f"""
+    <div class="card">
+      <h2>📊 Bảng giá dịch vụ chi tiết</h2>
+      <div class="tabs">{tabs_html}</div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Nền tảng</th>
+              <th>Dịch vụ</th>
+              <th>Đơn giá</th>
+              <th>Tối thiểu</th>
+              <th>Tối đa</th>
+              <th>Ghi chú</th>
+            </tr>
+          </thead>
+          <tbody>{rows_html}</tbody>
+        </table>
+      </div>
+    </div>
+    """
+    return render_template_string(BASE_HTML, content=body, user=current_user(), active_nav="pricing", notice=SYSTEM_NOTICE)
+
+
 @app.route("/", methods=["GET", "POST"])
 def index():
     user = current_user()
-    services = Service.query.order_by(Service.platform.asc(), Service.id.asc()).all()
+    selected_platform = request.args.get("platform", "All")
+    if selected_platform not in ["All", "TikTok", "Facebook", "Shopee"]:
+        selected_platform = "All"
+
+    if selected_platform == "All":
+        services = Service.query.order_by(Service.platform.asc(), Service.id.asc()).all()
+    else:
+        services = Service.query.filter_by(platform=selected_platform).order_by(Service.id.asc()).all()
 
     if request.method == "POST":
         if not user:
@@ -285,20 +357,20 @@ def index():
         srv = Service.query.get(service_id)
         if not srv:
             flash("Gói dịch vụ không hợp lệ!", "error")
-            return redirect(url_for("index"))
+            return redirect(url_for("index", platform=selected_platform))
 
         if not target_link.startswith(("http://", "https://")):
             flash("Link mục tiêu phải bắt đầu bằng http:// hoặc https://", "error")
-            return redirect(url_for("index"))
+            return redirect(url_for("index", platform=selected_platform))
 
         if quantity < srv.min_qty or quantity > srv.max_qty:
             flash(f"Số lượng phải từ {srv.min_qty} đến {srv.max_qty}!", "error")
-            return redirect(url_for("index"))
+            return redirect(url_for("index", platform=selected_platform))
 
         total_price = quantity * srv.price_per_unit
         if user.balance < total_price:
             flash(f"Số dư không đủ! Cần {total_price:,}đ, hiện có {user.balance:,}đ.", "error")
-            return redirect(url_for("index"))
+            return redirect(url_for("index", platform=selected_platform))
 
         user.balance -= total_price
         order = Order(
@@ -312,19 +384,43 @@ def index():
         db.session.add(order)
         db.session.commit()
         flash(f"Tạo đơn #{order.id} thành công! Đã trừ {total_price:,}đ.", "success")
-        return redirect(url_for("index"))
+        return redirect(url_for("index", platform=selected_platform))
 
     orders = []
+    total_orders = 0
+    running_orders = 0
+    total_spent = 0
     if user:
-        orders = Order.query.filter_by(user_id=user.id).order_by(Order.id.desc()).limit(20).all()
+        orders = Order.query.filter_by(user_id=user.id).order_by(Order.id.desc()).limit(25).all()
+        all_u_orders = Order.query.filter_by(user_id=user.id).all()
+        total_orders = len(all_u_orders)
+        running_orders = sum(1 for o in all_u_orders if o.status == "Đang xử lý")
+        total_spent = sum(o.total_price for o in all_u_orders if o.status != "Đã hủy")
+
+    stats_html = ""
+    if user:
+        stats_html = f"""
+        <div class="stats">
+          <div class="stat"><span>Tổng đơn đã tạo</span><b>{total_orders}</b></div>
+          <div class="stat"><span>Đơn đang xử lý</span><b>{running_orders}</b></div>
+          <div class="stat"><span>Tổng chi tiêu</span><b>{total_spent:,}đ</b></div>
+        </div>
+        """
+
+    tabs_html = "".join(
+        f'<a class="tab-btn {"active" if p == selected_platform else ""}" href="/?platform={p}">{"Tất cả" if p == "All" else p}</a>'
+        for p in ["All", "TikTok", "Facebook", "Shopee"]
+    )
 
     body = render_template_string(
         """
+        {{ stats_html | safe }}
         <div class="grid">
           <div class="card">
             <h2>🚀 Tạo đơn tăng tương tác</h2>
+            <div class="tabs">{{ tabs_html | safe }}</div>
             <form method="POST" id="orderForm">
-              <label>Chọn gói dịch vụ (TikTok / Facebook / Shopee)</label>
+              <label>Chọn gói dịch vụ</label>
               <select name="service_id" id="serviceSelect" required>
                 {% for s in services %}
                   <option value="{{ s.id }}" data-price="{{ s.price_per_unit }}" data-min="{{ s.min_qty }}" data-max="{{ s.max_qty }}" data-note="{{ s.note }}">
@@ -373,155 +469,4 @@ def index():
                         <td><b>[{{ o.service.platform }}]</b> {{ o.service.name }}</td>
                         <td class="link-cell"><a href="{{ o.target_link }}" target="_blank" style="color:#38bdf8;">{{ o.target_link }}</a></td>
                         <td>{{ o.quantity }}</td>
-                        <td>{{ "{:,}".format(o.total_price) }}đ</td>
-                        <td>
-                          {% if o.status == 'Hoàn thành' %}
-                            <span class="tag t-done">Hoàn thành</span>
-                          {% elif o.status == 'Đã hủy' %}
-                            <span class="tag t-bad">Đã hủy</span>
-                          {% else %}
-                            <span class="tag t-wait">Đang xử lý</span>
-                          {% endif %}
-                        </td>
-                      </tr>
-                    {% else %}
-                      <tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:20px;">Chưa có đơn hàng nào</td></tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
-              </div>
-            {% endif %}
-          </div>
-        </div>
-
-        <script>
-          const sel = document.getElementById('serviceSelect');
-          const qty = document.getElementById('qtyInput');
-          const totalEst = document.getElementById('totalEst');
-          const srvHint = document.getElementById('srvHint');
-
-          function calc() {
-            const opt = sel.options[sel.selectedIndex];
-            const price = Number(opt.dataset.price || 0);
-            const min = Number(opt.dataset.min || 1);
-            const max = Number(opt.dataset.max || 100000);
-            const note = opt.dataset.note || '';
-            srvHint.textContent = `Min: ${min} | Max: ${max} | ${note}`;
-            const n = Math.max(0, Number(qty.value || 0));
-            totalEst.textContent = (n * price).toLocaleString('vi-VN') + 'đ';
-          }
-          sel.addEventListener('change', calc);
-          qty.addEventListener('input', calc);
-          calc();
-        </script>
-        """,
-        services=services,
-        orders=orders,
-        user=user,
-    )
-    return render_template_string(BASE_HTML, content=body, user=user)
-
-
-@app.route("/admin", methods=["GET", "POST"])
-@admin_required
-def admin():
-    if request.method == "POST" and request.form.get("action") == "topup":
-        uname = request.form.get("username", "").strip().lower()
-        amount = int(request.form.get("amount", 0))
-        u = User.query.filter_by(username=uname).first()
-        if not u or amount <= 0:
-            flash("Tài khoản hoặc số tiền nạp không hợp lệ!", "error")
-        else:
-            u.balance += amount
-            db.session.commit()
-            flash(f"Đã cộng {amount:,}đ cho {u.username}. Số dư mới: {u.balance:,}đ.", "success")
-        return redirect(url_for("admin"))
-
-    all_orders = Order.query.order_by(Order.id.desc()).all()
-    users = User.query.order_by(User.id.asc()).all()
-
-    body = render_template_string(
-        """
-        <div class="grid">
-          <div class="card">
-            <h2>💰 Nạp tiền cho thành viên</h2>
-            <form method="POST">
-              <input type="hidden" name="action" value="topup">
-              <label>Tên tài khoản</label>
-              <input type="text" name="username" list="userList" required>
-              <datalist id="userList">
-                {% for u in users %}
-                  <option value="{{ u.username }}">{{ u.username }} ({{ "{:,}".format(u.balance) }}đ)</option>
-                {% endfor %}
-              </datalist>
-              <label>Số tiền cộng (VNĐ)</label>
-              <input type="number" name="amount" value="50000" min="1000" step="1000" required>
-              <button type="submit" class="btn btn-primary">Cộng tiền ngay</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <h2>🛠️ Quản lý tất cả đơn hàng</h2>
-            <div style="overflow-x:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Khách</th>
-                    <th>Dịch vụ</th>
-                    <th>Link</th>
-                    <th>SL / Tiền</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for o in orders %}
-                    <tr>
-                      <td>{{ o.id }}</td>
-                      <td>{{ o.user.username }}</td>
-                      <td><b>[{{ o.service.platform }}]</b> {{ o.service.name }}</td>
-                      <td class="link-cell"><a href="{{ o.target_link }}" target="_blank" style="color:#38bdf8;">{{ o.target_link }}</a></td>
-                      <td>{{ o.quantity }} / {{ "{:,}".format(o.total_price) }}đ</td>
-                      <td>{{ o.status }}</td>
-                      <td>
-                        {% if o.status == 'Đang xử lý' %}
-                          <a href="/admin/order/{{ o.id }}/done" class="btn btn-sm btn-ok">Xong</a>
-                          <a href="/admin/order/{{ o.id }}/cancel" class="btn btn-sm btn-cancel">Hủy & Hoàn</a>
-                        {% else %}
-                          -
-                        {% endif %}
-                      </td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-        """,
-        orders=all_orders,
-        users=users,
-    )
-    return render_template_string(BASE_HTML, content=body, user=current_user())
-
-
-@app.route("/admin/order/<int:order_id>/<act>")
-@admin_required
-def admin_order_action(order_id, act):
-    o = Order.query.get_or_404(order_id)
-    if o.status == "Đang xử lý":
-        if act == "done":
-            o.status = "Hoàn thành"
-            flash(f"Đơn #{o.id} đã chuyển sang Hoàn thành.", "success")
-        elif act == "cancel":
-            o.status = "Đã hủy"
-            o.user.balance += o.total_price
-            flash(f"Đã hủy đơn #{o.id} và hoàn {o.total_price:,}đ cho {o.user.username}.", "success")
-        db.session.commit()
-    return redirect(url_for("admin"))
-
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port)
+                        <td>{{ "{:,}".format(o.total_
