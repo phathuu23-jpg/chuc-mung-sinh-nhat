@@ -16,6 +16,7 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "tangtuongtac-2026-secret-change-me")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=30)
 ADMIN_DEFAULT_PASS = os.environ.get("ADMIN_DEFAULT_PASS", "123456")
 
 basedir = os.path.abspath(os.path.dirname(__file__))
@@ -649,25 +650,28 @@ def render_page(content, user=None, active_nav=""):
 def login():
     if request.method == "POST":
         mode = request.form.get("mode")
-        username = request.form.get("username", "").strip().lower()
+        identifier = request.form.get("username", "").strip().lower()
         password = request.form.get("password", "").strip()
+        remember = request.form.get("remember") == "1"
 
-        if not username or not password:
+        if not identifier or not password:
             flash("Nhập đầy đủ tài khoản và mật khẩu!", "error")
             return redirect(url_for("login"))
 
-        if len(username) < 3 or len(username) > 40 or not username.replace("_", "").isalnum():
+        clean_user = identifier.split("@", 1)[0] if "@" in identifier else identifier
+        clean_user = "".join(ch for ch in clean_user if ch.isalnum() or ch == "_")
+        if len(clean_user) < 3 or len(clean_user) > 40:
             flash("Tên tài khoản chỉ gồm chữ, số hoặc dấu gạch dưới (3-40 ký tự).", "error")
             return redirect(url_for("login"))
 
         if mode == "register":
-            if User.query.filter_by(username=username).first():
+            if User.query.filter_by(username=clean_user).first():
                 flash("Tên tài khoản đã tồn tại!", "error")
                 return redirect(url_for("login"))
             if len(password) < 6:
                 flash("Mật khẩu phải có ít nhất 6 ký tự!", "error")
                 return redirect(url_for("login"))
-            u = User(username=username, password_hash=generate_password_hash(password), balance=0)
+            u = User(username=clean_user, password_hash=generate_password_hash(password), balance=0)
             db.session.add(u)
             try:
                 db.session.commit()
@@ -675,32 +679,56 @@ def login():
                 db.session.rollback()
                 flash("Tên tài khoản đã tồn tại!", "error")
                 return redirect(url_for("login"))
+            session.permanent = remember
             session["user_id"] = u.id
             flash("Đăng ký tài khoản thành công!", "success")
             return redirect(url_for("index"))
 
-        u = User.query.filter_by(username=username).first()
+        u = User.query.filter_by(username=clean_user).first()
         if not u or not check_password_hash(u.password_hash, password):
             flash("Sai tài khoản hoặc mật khẩu!", "error")
             return redirect(url_for("login"))
 
+        session.permanent = remember
         session["user_id"] = u.id
         flash("Đăng nhập thành công!", "success")
         return redirect(url_for("index"))
 
     body = """
-    <div style="max-width:420px;margin:20px auto;" class="card">
-      <h2>Đăng nhập / Tạo tài khoản</h2>
-      <p class="sub">Quản lý số dư ví và theo dõi đơn hàng trên TANGTUONGTAC.</p>
+    <div style="max-width:430px;margin:20px auto;" class="card">
+      <h2 style="font-size:20px;margin-bottom:14px;">Đăng nhập thành viên</h2>
       <form method="POST">
-        <label>Tên đăng nhập</label>
-        <input type="text" name="username" required>
+        <label>Email hoặc tên đăng nhập</label>
+        <input type="text" name="username" placeholder="username@example.com" required>
+
         <label>Mật khẩu</label>
-        <input type="password" name="password" required>
-        <button type="submit" name="mode" value="login" class="btn btn-primary" style="margin-bottom:10px;">Đăng nhập</button>
-        <button type="submit" name="mode" value="register" class="btn" style="background:#1e293b;color:#fff;border:1px solid #334155;">Đăng ký tài khoản mới</button>
+        <div style="position:relative;margin-bottom:13px;">
+          <input type="password" id="loginPass" name="password" placeholder="••••••••" style="margin-bottom:0;padding-right:42px;" required>
+          <button type="button" onclick="togglePass()" title="Hiện/ẩn mật khẩu"
+            style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px;">
+            👁
+          </button>
+        </div>
+
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#cbd5e1;font-weight:500;margin-bottom:16px;">
+          <input type="checkbox" name="remember" value="1" checked style="width:auto;margin:0;">
+          <span>Duy trì đăng nhập lâu dài</span>
+        </label>
+
+        <button type="submit" name="mode" value="login" class="btn btn-primary" style="background:#38bdf8;color:#082f49;margin-bottom:10px;">
+          → Đăng nhập
+        </button>
+        <button type="submit" name="mode" value="register" class="btn" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;">
+          + Đăng ký
+        </button>
       </form>
     </div>
+    <script>
+      function togglePass() {
+        const inp = document.getElementById('loginPass');
+        inp.type = inp.type === 'password' ? 'text' : 'password';
+      }
+    </script>
     """
     return render_page(body, user=current_user(), active_nav="login")
 
