@@ -232,8 +232,8 @@ def init_db():
         db.create_all()
         ensure_schema()
         defaults = {
-            "bank_id": "MB",
-            "account_no": "0987654321",
+            "bank_id": "TCB",
+            "account_no": "6666662829",
             "account_name": "NGUYEN HUU PHAT",
             "zalo_link": "https://zalo.me",
             "telegram_link": "https://t.me",
