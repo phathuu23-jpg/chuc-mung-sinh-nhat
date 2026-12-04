@@ -82,11 +82,24 @@ class User(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(60), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
+    phone = db.Column(db.String(30), default="")
+    note = db.Column(db.String(250), default="")
     balance = db.Column(db.BigInteger, default=0, nullable=False)
     is_admin = db.Column(db.Boolean, default=False)
     orders = db.relationship("Order", backref="user", lazy=True)
     deposits = db.relationship("Deposit", backref="user", lazy=True)
     cashflows = db.relationship("Cashflow", backref="user", lazy=True)
+    messages = db.relationship("ChatMessage", backref="user", lazy=True)
+
+
+class ChatMessage(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    sender_role = db.Column(db.String(20), nullable=False)  # "user" | "admin"
+    body = db.Column(db.String(1000), nullable=False)
+    is_read_by_admin = db.Column(db.Boolean, default=False)
+    is_read_by_user = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.String(25), default=now_str)
 
 
 class Cashflow(db.Model):
@@ -172,6 +185,8 @@ def ensure_schema():
     if not db_uri.startswith("postgresql"):
         return
     migrations = [
+        'ALTER TABLE "user" ADD COLUMN IF NOT EXISTS phone VARCHAR(30) DEFAULT \'\'',
+        'ALTER TABLE "user" ADD COLUMN IF NOT EXISTS note VARCHAR(250) DEFAULT \'\'',
         "ALTER TABLE service ADD COLUMN IF NOT EXISTS cost_per_unit INTEGER DEFAULT 0",
         "ALTER TABLE service ADD COLUMN IF NOT EXISTS provider_service_id VARCHAR(40) DEFAULT ''",
         "ALTER TABLE service ADD COLUMN IF NOT EXISTS note VARCHAR(200) DEFAULT ''",
@@ -187,6 +202,29 @@ def ensure_schema():
         except Exception:
             db.session.rollback()
     db.session.commit()
+
+
+def ensure_admin_account():
+    admin = User.query.filter_by(username="admin").first()
+    if not admin:
+        admin = User(
+            username="admin",
+            password_hash=generate_password_hash(ADMIN_DEFAULT_PASS),
+            balance=0,
+            is_admin=True,
+        )
+        db.session.add(admin)
+        db.session.commit()
+    else:
+        changed = False
+        if not admin.is_admin:
+            admin.is_admin = True
+            changed = True
+        if os.environ.get("RESET_ADMIN_PASS") == "1":
+            admin.password_hash = generate_password_hash(ADMIN_DEFAULT_PASS)
+            changed = True
+        if changed:
+            db.session.commit()
 
 
 def init_db():
@@ -211,20 +249,17 @@ def init_db():
             if not db.session.get(Setting, k):
                 db.session.add(Setting(key=k, value=v))
 
-        if not User.query.filter_by(username="admin").first():
-            admin = User(
-                username="admin",
-                password_hash=generate_password_hash(ADMIN_DEFAULT_PASS),
-                balance=0,
-                is_admin=True,
-            )
+        ensure_admin_account()
+
+        if not User.query.filter_by(username="user1").first():
             demo = User(
                 username="user1",
                 password_hash=generate_password_hash("123456"),
+                phone="0912345678",
                 balance=50000,
                 is_admin=False,
             )
-            db.session.add_all([admin, demo])
+            db.session.add(demo)
             db.session.flush()
             log_cashflow(demo.id, 50000, "Số dư khởi tạo tài khoản")
 
@@ -256,6 +291,14 @@ except Exception as exc:
 def current_user():
     uid = session.get("user_id")
     return db.session.get(User, uid) if uid else None
+
+
+def unread_chat_count(user):
+    if not user:
+        return 0
+    if user.is_admin:
+        return ChatMessage.query.filter_by(sender_role="user", is_read_by_admin=False).count()
+    return ChatMessage.query.filter_by(user_id=user.id, sender_role="admin", is_read_by_user=False).count()
 
 
 def login_required(f):
@@ -368,6 +411,10 @@ BASE_HTML = """
     padding: 7px 12px; border-radius: 8px; background: #1e293b; border: 1px solid #334155;
   }
   nav a:hover, nav a.active { color: #fff; background: #2563eb; border-color: #3b82f6; }
+  .badge-cnt {
+    background: #ef4444; color: #fff; font-size: 11px; font-weight: 800;
+    padding: 1px 6px; border-radius: 999px; margin-left: 4px;
+  }
   .wallet {
     background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4);
     color: #6ee7b7; padding: 7px 12px; border-radius: 8px; font-weight: 700; font-size: 13px;
@@ -402,7 +449,7 @@ BASE_HTML = """
   }
   .drawer-link:hover, .drawer-link.active { background: #1e293b; color: #fff; }
   .drawer-hr { border: none; border-top: 1px solid #1e293b; margin: 10px 0; }
-  .wrap { max-width: 1280px; margin: 18px auto; padding: 0 16px; }
+  .wrap { max-width: 1320px; margin: 18px auto; padding: 0 16px; }
   .top-bar {
     background: #111827; border: 1px solid #1f2937; border-radius: 12px;
     padding: 11px 16px; margin-bottom: 16px;
@@ -428,8 +475,18 @@ BASE_HTML = """
   .stat b { font-size: 19px; color: #38bdf8; }
   .main-split { display: grid; grid-template-columns: 1fr 340px; gap: 18px; align-items: start; }
   @media (max-width: 980px) { .main-split { grid-template-columns: 1fr; } }
-  .grid-2 { display: grid; grid-template-columns: 430px 1fr; gap: 18px; align-items: start; }
+  .grid-2 { display: grid; grid-template-columns: 440px 1fr; gap: 18px; align-items: start; }
   @media (max-width: 920px) { .grid-2 { grid-template-columns: 1fr; } }
+  .chat-layout { display: grid; grid-template-columns: 280px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 820px) { .chat-layout { grid-template-columns: 1fr; } }
+  .chat-box {
+    max-height: 430px; overflow-y: auto; background: #0f172a; border: 1px solid #1e293b;
+    border-radius: 12px; padding: 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .msg-row { max-width: 80%; padding: 10px 13px; border-radius: 12px; font-size: 13.5px; }
+  .msg-me { align-self: flex-end; background: #2563eb; color: #fff; }
+  .msg-other { align-self: flex-start; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+  .msg-meta { font-size: 10.5px; opacity: 0.78; margin-top: 4px; }
   .card {
     background: #111827; border: 1px solid #1f2937; border-radius: 14px; padding: 18px; margin-bottom: 18px;
   }
@@ -462,6 +519,7 @@ BASE_HTML = """
     width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155;
     background: #0f172a; color: #fff; font-size: 14px; margin-bottom: 13px;
   }
+  .inp-sm { padding: 6px 8px; font-size: 12.5px; margin-bottom: 4px; }
   .btn {
     width: 100%; padding: 11px 14px; border: none; border-radius: 8px;
     font-weight: 700; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-block; text-align: center;
@@ -504,7 +562,7 @@ BASE_HTML = """
   .sup-meta small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.4px; color: #94a3b8; }
   .sup-meta b { font-size: 13.5px; color: #f8fafc; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 10px 8px; border-bottom: 1px solid #1f2937; text-align: left; }
+  th, td { padding: 10px 8px; border-bottom: 1px solid #1f2937; text-align: left; vertical-align: top; }
   th { color: #94a3b8; font-weight: 700; }
   .tag { padding: 3px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; }
   .t-wait { background: #78350f; color: #fde68a; }
@@ -513,7 +571,7 @@ BASE_HTML = """
   .flash { padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; font-weight: 600; font-size: 13.5px; }
   .flash-success { background: #14532d; color: #bbf7d0; border: 1px solid #22c55e; }
   .flash-error { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
-  .link-cell { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .link-cell { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .qr-wrap { background: #fff; border-radius: 12px; padding: 14px; text-align: center; color: #0f172a; margin-bottom: 14px; }
   .qr-wrap img { max-width: 220px; width: 100%; border-radius: 8px; }
   .bank-info { background: #0f172a; border-radius: 10px; padding: 12px; font-size: 13.5px; line-height: 1.85; margin-bottom: 14px; border: 1px solid #1e293b; }
@@ -535,6 +593,9 @@ BASE_HTML = """
     <a href="/#order-section" class="{{ 'active' if active_nav == 'home' else '' }}">Đơn hàng mới</a>
     <a href="/pricing" class="{{ 'active' if active_nav == 'pricing' else '' }}">Dịch vụ</a>
     <a href="/deposit" class="{{ 'active' if active_nav == 'deposit' else '' }}">Nạp tiền</a>
+    <a href="/chat" class="{{ 'active' if active_nav == 'chat' else '' }}">
+      Chat{% if unread_chat > 0 %}<span class="badge-cnt">{{ unread_chat }}</span>{% endif %}
+    </a>
     <a href="/cashflow" class="{{ 'active' if active_nav == 'cashflow' else '' }}">Dòng tiền</a>
     {% if user %}
       <span class="wallet">Ví: {{ "{:,}".format(user.balance) }}đ</span>
@@ -561,11 +622,14 @@ BASE_HTML = """
           </div>
         </div>
         <div style="display:flex;gap:6px;">
-          <a href="/account" title="Đổi mật khẩu" style="color:#cbd5e1;text-decoration:none;background:#1e293b;padding:6px 8px;border-radius:8px;font-size:13px;">⚙</a>
+          <a href="/account" title="Thông tin & Đổi mật khẩu" style="color:#cbd5e1;text-decoration:none;background:#1e293b;padding:6px 8px;border-radius:8px;font-size:13px;">⚙</a>
           <a href="/logout" title="Đăng xuất" style="color:#fca5a5;text-decoration:none;background:#1e293b;padding:6px 8px;border-radius:8px;font-size:13px;">⎋</a>
         </div>
       </div>
-      <div style="font-size:11px;color:#94a3b8;margin-top:12px;letter-spacing:0.4px;">SỐ DƯ</div>
+      {% if user.phone %}
+        <div style="font-size:12px;color:#94a3b8;margin-top:8px;">SĐT: <b style="color:#e2e8f0;">{{ user.phone }}</b></div>
+      {% endif %}
+      <div style="font-size:11px;color:#94a3b8;margin-top:10px;letter-spacing:0.4px;">SỐ DƯ</div>
       <div class="drawer-bal">{{ "{:,}".format(user.balance) }} đ</div>
     {% else %}
       <div style="font-weight:800;font-size:15px;margin-bottom:6px;">Chào mừng đến TANGTUONGTAC</div>
@@ -577,13 +641,15 @@ BASE_HTML = """
   <a href="/#order-section" onclick="toggleDrawer(false)" class="drawer-link {{ 'active' if active_nav == 'home' else '' }}">+ Đơn hàng mới</a>
   <a href="/#orders-history" onclick="toggleDrawer(false)" class="drawer-link">🧾 Đơn hàng đã mua</a>
   <a href="/deposit" class="drawer-link {{ 'active' if active_nav == 'deposit' else '' }}">💳 Nạp tiền</a>
-  <a href="/#support-box" onclick="toggleDrawer(false)" class="drawer-link">💬 Chat hỗ trợ</a>
+  <a href="/chat" class="drawer-link {{ 'active' if active_nav == 'chat' else '' }}">
+    💬 Chat trực tiếp{% if unread_chat > 0 %}<span class="badge-cnt">{{ unread_chat }}</span>{% endif %}
+  </a>
   <a href="/#notes-box" onclick="toggleDrawer(false)" class="drawer-link">🛡 Hỗ trợ và Bảo hành</a>
   <a href="/cashflow" class="drawer-link {{ 'active' if active_nav == 'cashflow' else '' }}">⇄ Dòng tiền</a>
   <a href="/pricing" class="drawer-link {{ 'active' if active_nav == 'pricing' else '' }}">⊞ Dịch vụ</a>
 
   <hr class="drawer-hr">
-  <a href="/account" class="drawer-link {{ 'active' if active_nav == 'account' else '' }}">🔑 Đổi mật khẩu</a>
+  <a href="/account" class="drawer-link {{ 'active' if active_nav == 'account' else '' }}">🔑 Thông tin & Đổi mật khẩu</a>
   {% if user and user.is_admin %}
     <a href="/admin" class="drawer-link {{ 'active' if active_nav == 'admin' else '' }}">🛠 Quản trị hệ thống</a>
   {% endif %}
@@ -638,6 +704,7 @@ def render_page(content, user=None, active_nav=""):
         BASE_HTML,
         content=content,
         user=user,
+        unread_chat=unread_chat_count(user),
         active_nav=active_nav,
         notice=get_setting("system_notice"),
         zalo_link=get_setting("zalo_link", "https://zalo.me"),
@@ -649,9 +716,11 @@ def render_page(content, user=None, active_nav=""):
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
+        ensure_admin_account()
         mode = request.form.get("mode")
         identifier = request.form.get("username", "").strip().lower()
         password = request.form.get("password", "").strip()
+        phone = request.form.get("phone", "").strip()
         remember = request.form.get("remember") == "1"
 
         if not identifier or not password:
@@ -671,7 +740,12 @@ def login():
             if len(password) < 6:
                 flash("Mật khẩu phải có ít nhất 6 ký tự!", "error")
                 return redirect(url_for("login"))
-            u = User(username=clean_user, password_hash=generate_password_hash(password), balance=0)
+            u = User(
+                username=clean_user,
+                password_hash=generate_password_hash(password),
+                phone=phone,
+                balance=0,
+            )
             db.session.add(u)
             try:
                 db.session.commit()
@@ -689,17 +763,24 @@ def login():
             flash("Sai tài khoản hoặc mật khẩu!", "error")
             return redirect(url_for("login"))
 
+        if clean_user == "admin" and not u.is_admin:
+            u.is_admin = True
+            db.session.commit()
+
         session.permanent = remember
         session["user_id"] = u.id
         flash("Đăng nhập thành công!", "success")
-        return redirect(url_for("index"))
+        return redirect(url_for("admin" if u.is_admin else "index"))
 
     body = """
     <div style="max-width:430px;margin:20px auto;" class="card">
       <h2 style="font-size:20px;margin-bottom:14px;">Đăng nhập thành viên</h2>
       <form method="POST">
         <label>Email hoặc tên đăng nhập</label>
-        <input type="text" name="username" placeholder="username@example.com" required>
+        <input type="text" name="username" placeholder="username@example.com hoặc admin" required>
+
+        <label>Số điện thoại (tùy chọn khi đăng ký)</label>
+        <input type="text" name="phone" placeholder="09xxxxxxxx">
 
         <label>Mật khẩu</label>
         <div style="position:relative;margin-bottom:13px;">
@@ -738,31 +819,57 @@ def login():
 def account():
     user = current_user()
     if request.method == "POST":
-        old_pass = request.form.get("old_password", "").strip()
-        new_pass = request.form.get("new_password", "").strip()
-        if not check_password_hash(user.password_hash, old_pass):
-            flash("Mật khẩu hiện tại không đúng!", "error")
-        elif len(new_pass) < 6:
-            flash("Mật khẩu mới phải có ít nhất 6 ký tự!", "error")
-        else:
-            user.password_hash = generate_password_hash(new_pass)
+        form_type = request.form.get("form_type", "profile")
+        if form_type == "profile":
+            user.phone = request.form.get("phone", "").strip()
+            user.note = request.form.get("note", "").strip()
             db.session.commit()
-            flash("Đã đổi mật khẩu thành công!", "success")
+            flash("Đã cập nhật thông tin liên hệ!", "success")
+        elif form_type == "password":
+            old_pass = request.form.get("old_password", "").strip()
+            new_pass = request.form.get("new_password", "").strip()
+            if not check_password_hash(user.password_hash, old_pass):
+                flash("Mật khẩu hiện tại không đúng!", "error")
+            elif len(new_pass) < 6:
+                flash("Mật khẩu mới phải có ít nhất 6 ký tự!", "error")
+            else:
+                user.password_hash = generate_password_hash(new_pass)
+                db.session.commit()
+                flash("Đã đổi mật khẩu thành công!", "success")
         return redirect(url_for("account"))
 
-    body = """
-    <div style="max-width:420px;margin:20px auto;" class="card">
-      <h2>Đổi mật khẩu</h2>
-      <p class="sub">Nên dùng mật khẩu mạnh từ 6 ký tự trở lên.</p>
-      <form method="POST">
-        <label>Mật khẩu hiện tại</label>
-        <input type="password" name="old_password" required>
-        <label>Mật khẩu mới</label>
-        <input type="password" name="new_password" minlength="6" required>
-        <button type="submit" class="btn btn-primary">Cập nhật mật khẩu</button>
-      </form>
-    </div>
-    """
+    body = render_template_string(
+        """
+        <div style="max-width:460px;margin:16px auto;">
+          <div class="card">
+            <h2>Thông tin tài khoản ({{ user.username }})</h2>
+            <p class="sub">Cập nhật số điện thoại và thông tin liên hệ của bạn.</p>
+            <form method="POST">
+              <input type="hidden" name="form_type" value="profile">
+              <label>Số điện thoại</label>
+              <input type="text" name="phone" value="{{ user.phone or '' }}" placeholder="09xxxxxxxx">
+              <label>Ghi chú / Thông tin thêm</label>
+              <input type="text" name="note" value="{{ user.note or '' }}" placeholder="Tên Zalo, kênh bán hàng...">
+              <button type="submit" class="btn btn-primary">Lưu thông tin</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Đổi mật khẩu</h2>
+            <p class="sub">Nên dùng mật khẩu mạnh từ 6 ký tự trở lên.</p>
+            <form method="POST">
+              <input type="hidden" name="form_type" value="password">
+              <label>Mật khẩu hiện tại</label>
+              <input type="password" name="old_password" required>
+              <label>Mật khẩu mới</label>
+              <input type="password" name="new_password" minlength="6" required>
+              <button type="submit" class="btn btn-primary">Cập nhật mật khẩu</button>
+            </form>
+          </div>
+        </div>
+        """,
+        user=user,
+    )
     return render_page(body, user=user, active_nav="account")
 
 
@@ -770,6 +877,142 @@ def account():
 def logout():
     session.clear()
     return redirect(url_for("index"))
+
+
+@app.route("/chat", methods=["GET", "POST"])
+@login_required
+def chat():
+    user = current_user()
+    selected_uid = request.args.get("user_id", type=int)
+
+    if user.is_admin:
+        customers = User.query.filter(User.id != user.id).order_by(User.id.desc()).all()
+        if not selected_uid and customers:
+            selected_uid = customers[0].id
+        target_user = db.session.get(User, selected_uid) if selected_uid else None
+
+        if request.method == "POST" and target_user:
+            text_msg = request.form.get("message", "").strip()
+            if text_msg:
+                db.session.add(
+                    ChatMessage(
+                        user_id=target_user.id,
+                        sender_role="admin",
+                        body=text_msg,
+                        is_read_by_admin=True,
+                        is_read_by_user=False,
+                    )
+                )
+                db.session.commit()
+            return redirect(url_for("chat", user_id=target_user.id))
+
+        messages = []
+        if target_user:
+            ChatMessage.query.filter_by(user_id=target_user.id, sender_role="user", is_read_by_admin=False).update(
+                {"is_read_by_admin": True}, synchronize_session=False
+            )
+            db.session.commit()
+            messages = ChatMessage.query.filter_by(user_id=target_user.id).order_by(ChatMessage.id.asc()).all()
+
+        cust_items = []
+        for c in customers:
+            unread = ChatMessage.query.filter_by(user_id=c.id, sender_role="user", is_read_by_admin=False).count()
+            active_cls = "active" if target_user and c.id == target_user.id else ""
+            badge = f'<span class="badge-cnt">{unread}</span>' if unread else ""
+            cust_items.append(
+                f'<a class="drawer-link {active_cls}" href="/chat?user_id={c.id}">💬 <b>{c.username}</b> {badge}</a>'
+            )
+
+        msg_html = "".join(
+            f"""
+            <div class="msg-row {'msg-me' if m.sender_role == 'admin' else 'msg-other'}">
+              <div>{m.body}</div>
+              <div class="msg-meta">{'Admin' if m.sender_role == 'admin' else target_user.username} • {m.created_at}</div>
+            </div>
+            """
+            for m in messages
+        ) or '<div style="color:#94a3b8;text-align:center;padding:24px;">Chưa có tin nhắn nào với khách này.</div>'
+
+        body = f"""
+        <div class="card">
+          <h2>Chat trực tiếp với khách hàng</h2>
+          <p class="sub">Trao đổi trực tiếp trên web, không cần chuyển ứng dụng.</p>
+          <div class="chat-layout">
+            <div>
+              <div class="sub" style="margin-bottom:8px;">Danh sách tài khoản</div>
+              {''.join(cust_items) or '<div style="color:#94a3b8;font-size:13px;">Chưa có khách hàng.</div>'}
+            </div>
+            <div>
+              {% if target_user %}
+                <div style="font-size:13.5px;margin-bottom:10px;color:#94a3b8;">
+                  Đang chat với: <b style="color:#f8fafc;">{target_user.username}</b>
+                  {f'• SĐT: <b style="color:#38bdf8;">{target_user.phone}</b>' if target_user.phone else ''}
+                  • Ví: <b style="color:#34d399;">{target_user.balance:,}đ</b>
+                </div>
+                <div class="chat-box" id="chatBox">{msg_html}</div>
+                <form method="POST" style="display:flex;gap:8px;align-items:center;">
+                  <input type="text" name="message" placeholder="Nhập tin nhắn trả lời khách..." style="margin-bottom:0;" required>
+                  <button type="submit" class="btn btn-primary" style="width:auto;padding:10px 18px;">Gửi</button>
+                </form>
+              {% else %}
+                <div style="color:#94a3b8;padding:20px;">Chọn một tài khoản bên trái để bắt đầu chat.</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        <script>
+          const cb = document.getElementById('chatBox');
+          if (cb) cb.scrollTop = cb.scrollHeight;
+        </script>
+        """
+        return render_page(body, user=user, active_nav="chat")
+
+    if request.method == "POST":
+        text_msg = request.form.get("message", "").strip()
+        if text_msg:
+            db.session.add(
+                ChatMessage(
+                    user_id=user.id,
+                    sender_role="user",
+                    body=text_msg,
+                    is_read_by_admin=False,
+                    is_read_by_user=True,
+                )
+            )
+            db.session.commit()
+        return redirect(url_for("chat"))
+
+    ChatMessage.query.filter_by(user_id=user.id, sender_role="admin", is_read_by_user=False).update(
+        {"is_read_by_user": True}, synchronize_session=False
+    )
+    db.session.commit()
+    messages = ChatMessage.query.filter_by(user_id=user.id).order_by(ChatMessage.id.asc()).all()
+    msg_html = "".join(
+        f"""
+        <div class="msg-row {'msg-me' if m.sender_role == 'user' else 'msg-other'}">
+          <div>{m.body}</div>
+          <div class="msg-meta">{'Bạn' if m.sender_role == 'user' else 'Admin hỗ trợ'} • {m.created_at}</div>
+        </div>
+        """
+        for m in messages
+    ) or '<div style="color:#94a3b8;text-align:center;padding:24px;">Gửi tin nhắn để chat trực tiếp với Admin ngay trên web.</div>'
+
+    body = f"""
+    <div style="max-width:760px;margin:12px auto;" class="card">
+      <h2>Chat trực tiếp với Admin</h2>
+      <p class="sub">Hỗ trợ đơn hàng, nạp tiền và tư vấn gói dịch vụ trực tiếp tại đây.</p>
+      <div class="chat-box" id="chatBox">{msg_html}</div>
+      <form method="POST" style="display:flex;gap:8px;align-items:center;">
+        <input type="text" name="message" placeholder="Nhập nội dung cần hỗ trợ..." style="margin-bottom:0;" required>
+        <button type="submit" class="btn btn-primary" style="width:auto;padding:10px 18px;">Gửi</button>
+      </form>
+    </div>
+    <script>
+      const cb = document.getElementById('chatBox');
+      if (cb) cb.scrollTop = cb.scrollHeight;
+    </script>
+    """
+    return render_page(body, user=user, active_nav="chat")
 
 
 @app.route("/cashflow")
@@ -1302,10 +1545,14 @@ def index():
 
             <div class="card" id="support-box">
               <h2>Liên hệ & Hỗ trợ</h2>
-              <p class="sub">Kênh hỗ trợ trực tiếp khi cần xử lý nhanh.</p>
+              <p class="sub">Chat trực tiếp trên web hoặc qua kênh liên hệ nhanh.</p>
+              <a class="sup-card" href="/chat">
+                <div class="sup-badge" style="background:#16a34a;">💬</div>
+                <div class="sup-meta"><small>TRỰC TIẾP TRÊN WEB</small><b>Chat ngay với Admin</b></div>
+              </a>
               <a class="sup-card" href="{{ messenger_link }}" target="_blank" rel="noopener">
                 <div class="sup-badge" style="background:#1d4ed8;">m</div>
-                <div class="sup-meta"><small>MESSENGER</small><b>Chat ngay</b></div>
+                <div class="sup-meta"><small>MESSENGER</small><b>Chat Messenger</b></div>
               </a>
               <a class="sup-card" href="{{ zalo_link }}" target="_blank" rel="noopener">
                 <div class="sup-badge" style="background:#0284c7;">Z</div>
@@ -1404,6 +1651,7 @@ def user_cancel_order(order_id):
 @app.route("/admin", methods=["GET", "POST"])
 @admin_required
 def admin():
+    ensure_admin_account()
     if request.method == "POST":
         action = request.form.get("action")
         if action == "topup":
@@ -1429,6 +1677,46 @@ def admin():
                 log_cashflow(u.id, amount, "Admin cộng tiền thủ công")
                 db.session.commit()
                 flash(f"Đã cộng {amount:,}đ cho {u.username}.", "success")
+        elif action == "edit_user":
+            uid = request.form.get("user_id", type=int)
+            u = db.session.get(User, uid) if uid else None
+            if u:
+                u.phone = request.form.get("phone", "").strip()
+                u.note = request.form.get("note", "").strip()
+                try:
+                    new_bal = int(request.form.get("balance", u.balance))
+                except ValueError:
+                    new_bal = u.balance
+                if new_bal != u.balance:
+                    diff = new_bal - u.balance
+                    u.balance = new_bal
+                    log_cashflow(u.id, diff, f"Admin điều chỉnh số dư thành {new_bal:,}đ")
+                new_pass = request.form.get("new_password", "").strip()
+                if new_pass:
+                    if len(new_pass) >= 6:
+                        u.password_hash = generate_password_hash(new_pass)
+                        flash(f"Đã cập nhật thông tin & mật khẩu cho {u.username}.", "success")
+                    else:
+                        flash("Mật khẩu mới phải từ 6 ký tự trở lên.", "error")
+                        db.session.commit()
+                        return redirect(url_for("admin"))
+                else:
+                    flash(f"Đã cập nhật thông tin cho {u.username}.", "success")
+                db.session.commit()
+        elif action == "edit_order_money":
+            oid = request.form.get("order_id", type=int)
+            o = db.session.get(Order, oid) if oid else None
+            if o:
+                try:
+                    new_total = max(0, int(request.form.get("total_price", o.total_price)))
+                    new_profit = int(request.form.get("profit", o.profit))
+                except ValueError:
+                    flash("Số tiền nhập không hợp lệ!", "error")
+                    return redirect(url_for("admin"))
+                o.total_price = new_total
+                o.profit = new_profit
+                db.session.commit()
+                flash(f"Đã cập nhật tiền đơn #{o.id}: bán {new_total:,}đ, lãi {new_profit:,}đ.", "success")
         elif action == "add_service":
             platform = request.form.get("platform", "TikTok")
             if platform not in SUPPORTED_PLATFORMS:
@@ -1478,10 +1766,29 @@ def admin():
             flash("Đã lưu cấu hình hệ thống!", "success")
         return redirect(url_for("admin"))
 
+    q = request.args.get("q", "").strip().lower()
     all_orders = Order.query.order_by(Order.id.desc()).all()
     all_deposits = Deposit.query.order_by(Deposit.id.desc()).limit(30).all()
     services = Service.query.order_by(Service.platform.asc(), Service.id.asc()).all()
     users = User.query.order_by(User.id.asc()).all()
+
+    if q:
+        filtered_orders = [
+            o for o in all_orders
+            if q in str(o.id)
+            or q in (o.user.username or "").lower()
+            or q in (o.target_link or "").lower()
+            or q in (o.service.name or "").lower()
+        ]
+        filtered_users = [
+            u for u in users
+            if q in (u.username or "").lower()
+            or q in (u.phone or "").lower()
+            or q in (u.note or "").lower()
+        ]
+    else:
+        filtered_orders = all_orders[:50]
+        filtered_users = users
 
     completed_revenue = sum(o.total_price for o in all_orders if o.status == "Hoàn thành")
     estimated_profit = sum(o.profit for o in all_orders if o.status not in ["Đã hủy", "Hoàn một phần"])
@@ -1497,6 +1804,14 @@ def admin():
           <div class="stat"><span>Lợi nhuận ước tính</span><b>{{ "{:,}".format(estimated_profit) }}đ</b></div>
           <div class="stat"><span>Đơn chờ xử lý</span><b>{{ pending_orders }}</b></div>
           <div class="stat"><span>Nạp QR chờ duyệt</span><b>{{ pending_deposits }}</b></div>
+        </div>
+
+        <div class="card">
+          <form method="GET" style="display:flex;gap:8px;align-items:center;margin-bottom:0;">
+            <input type="text" name="q" value="{{ q }}" placeholder="Tìm nhanh theo username, SĐT, mã đơn, link..." style="margin-bottom:0;">
+            <button type="submit" class="btn btn-primary" style="width:auto;padding:10px 16px;">Tìm</button>
+            {% if q %}<a href="/admin" class="btn" style="width:auto;padding:10px 14px;background:#1e293b;color:#cbd5e1;">Xóa lọc</a>{% endif %}
+          </form>
         </div>
 
         <div class="card">
@@ -1624,7 +1939,7 @@ def admin():
           <div>
             <div class="card">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-                <h2 style="margin-bottom:0;">Quản lý tất cả đơn hàng</h2>
+                <h2 style="margin-bottom:0;">Quản lý tất cả đơn hàng & Sửa tiền mua/bán</h2>
                 <form method="POST" action="/admin/orders/sync" class="inline-form">
                   <button type="submit" class="btn btn-sm btn-primary">Đồng bộ trạng thái API</button>
                 </form>
@@ -1637,8 +1952,7 @@ def admin():
                       <th>Khách</th>
                       <th>Dịch vụ</th>
                       <th>Link</th>
-                      <th>SL / Tiền</th>
-                      <th>NCC</th>
+                      <th>Tiền bán / Lãi</th>
                       <th>Trạng thái</th>
                       <th>Thao tác</th>
                     </tr>
@@ -1648,10 +1962,17 @@ def admin():
                       <tr>
                         <td>{{ o.id }}</td>
                         <td>{{ o.user.username }}</td>
-                        <td><b>[{{ o.service.platform }}]</b> {{ o.service.name }}</td>
+                        <td><b>[{{ o.service.platform }}]</b> {{ o.service.name }}<br><span style="font-size:11.5px;color:#94a3b8;">SL: {{ o.quantity }} • NCC: {{ o.provider_order_id or '-' }}</span></td>
                         <td class="link-cell"><a href="{{ o.target_link }}" target="_blank" style="color:#38bdf8;">{{ o.target_link }}</a></td>
-                        <td>{{ o.quantity }} / {{ "{:,}".format(o.total_price) }}đ</td>
-                        <td>{{ o.provider_order_id or '-' }}</td>
+                        <td>
+                          <form method="POST" style="display:flex;flex-direction:column;gap:4px;">
+                            <input type="hidden" name="action" value="edit_order_money">
+                            <input type="hidden" name="order_id" value="{{ o.id }}">
+                            <input type="number" name="total_price" value="{{ o.total_price }}" class="inp-sm" title="Tiền bán">
+                            <input type="number" name="profit" value="{{ o.profit }}" class="inp-sm" title="Lãi">
+                            <button type="submit" class="btn btn-sm btn-primary">Lưu tiền</button>
+                          </form>
+                        </td>
                         <td>{{ o.status }}</td>
                         <td>
                           {% if o.status == 'Đang xử lý' %}
@@ -1673,7 +1994,7 @@ def admin():
             </div>
 
             <div class="card">
-              <h2>Danh sách gói dịch vụ</h2>
+              <h2>Danh sách gói dịch vụ (Sửa giá vốn / giá bán)</h2>
               <div style="overflow-x:auto;">
                 <table>
                   <thead>
@@ -1726,14 +2047,55 @@ def admin():
                 </table>
               </div>
             </div>
+
+            <div class="card">
+              <h2>Quản lý khách hàng (Sửa SĐT, Ghi chú, Số dư, Mật khẩu)</h2>
+              <div style="overflow-x:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Tài khoản</th>
+                      <th>SĐT & Ghi chú</th>
+                      <th>Số dư & Mật khẩu mới</th>
+                      <th>Lưu</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for u in managed_users %}
+                      <tr>
+                        <td><b>{{ u.username }}</b><br><span style="font-size:11px;color:#94a3b8;">{{ 'Admin' if u.is_admin else 'User' }}</span></td>
+                        <td>
+                          <form method="POST" style="display:flex;flex-direction:column;gap:4px;">
+                            <input type="hidden" name="action" value="edit_user">
+                            <input type="hidden" name="user_id" value="{{ u.id }}">
+                            <input type="text" name="phone" value="{{ u.phone or '' }}" placeholder="SĐT" class="inp-sm">
+                            <input type="text" name="note" value="{{ u.note or '' }}" placeholder="Ghi chú khách" class="inp-sm">
+                        </td>
+                        <td>
+                            <input type="number" name="balance" value="{{ u.balance }}" class="inp-sm" title="Số dư ví">
+                            <input type="text" name="new_password" placeholder="Đổi mật khẩu (nếu cần)" class="inp-sm">
+                        </td>
+                        <td>
+                            <button type="submit" class="btn btn-sm btn-ok">Lưu</button>
+                            <a href="/chat?user_id={{ u.id }}" class="btn btn-sm btn-primary">Chat</a>
+                          </form>
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
         """,
+        q=q,
         platform_opts=platform_opts,
-        orders=all_orders,
+        orders=filtered_orders,
         deposits=all_deposits,
         services=services,
         users=users,
+        managed_users=filtered_users,
         completed_revenue=completed_revenue,
         estimated_profit=estimated_profit,
         pending_orders=pending_orders,
