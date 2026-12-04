@@ -95,7 +95,7 @@ class User(db.Model):
 class ChatMessage(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
-    sender_role = db.Column(db.String(20), nullable=False)  # "user" | "admin"
+    sender_role = db.Column(db.String(20), nullable=False)
     body = db.Column(db.String(1000), nullable=False)
     is_read_by_admin = db.Column(db.Boolean, default=False)
     is_read_by_user = db.Column(db.Boolean, default=False)
@@ -914,57 +914,69 @@ def chat():
             db.session.commit()
             messages = ChatMessage.query.filter_by(user_id=target_user.id).order_by(ChatMessage.id.asc()).all()
 
-        cust_items = []
+        cust_rows = []
         for c in customers:
             unread = ChatMessage.query.filter_by(user_id=c.id, sender_role="user", is_read_by_admin=False).count()
-            active_cls = "active" if target_user and c.id == target_user.id else ""
-            badge = f'<span class="badge-cnt">{unread}</span>' if unread else ""
-            cust_items.append(
-                f'<a class="drawer-link {active_cls}" href="/chat?user_id={c.id}">💬 <b>{c.username}</b> {badge}</a>'
-            )
+            cust_rows.append({
+                "id": c.id,
+                "username": c.username,
+                "unread": unread,
+                "active": bool(target_user and c.id == target_user.id),
+            })
 
-        msg_html = "".join(
-            f"""
-            <div class="msg-row {'msg-me' if m.sender_role == 'admin' else 'msg-other'}">
-              <div>{m.body}</div>
-              <div class="msg-meta">{'Admin' if m.sender_role == 'admin' else target_user.username} • {m.created_at}</div>
-            </div>
+        body = render_template_string(
             """
-            for m in messages
-        ) or '<div style="color:#94a3b8;text-align:center;padding:24px;">Chưa có tin nhắn nào với khách này.</div>'
-
-        body = f"""
-        <div class="card">
-          <h2>Chat trực tiếp với khách hàng</h2>
-          <p class="sub">Trao đổi trực tiếp trên web, không cần chuyển ứng dụng.</p>
-          <div class="chat-layout">
-            <div>
-              <div class="sub" style="margin-bottom:8px;">Danh sách tài khoản</div>
-              {''.join(cust_items) or '<div style="color:#94a3b8;font-size:13px;">Chưa có khách hàng.</div>'}
-            </div>
-            <div>
-              {% if target_user %}
-                <div style="font-size:13.5px;margin-bottom:10px;color:#94a3b8;">
-                  Đang chat với: <b style="color:#f8fafc;">{target_user.username}</b>
-                  {f'• SĐT: <b style="color:#38bdf8;">{target_user.phone}</b>' if target_user.phone else ''}
-                  • Ví: <b style="color:#34d399;">{target_user.balance:,}đ</b>
+            <div class="card">
+              <h2>Chat trực tiếp với khách hàng</h2>
+              <p class="sub">Trao đổi trực tiếp trên web, không cần chuyển ứng dụng.</p>
+              <div class="chat-layout">
+                <div>
+                  <div class="sub" style="margin-bottom:8px;">Danh sách tài khoản</div>
+                  {% for c in cust_rows %}
+                    <a class="drawer-link {{ 'active' if c.active else '' }}" href="/chat?user_id={{ c.id }}">
+                      💬 <b>{{ c.username }}</b>
+                      {% if c.unread > 0 %}<span class="badge-cnt">{{ c.unread }}</span>{% endif %}
+                    </a>
+                  {% else %}
+                    <div style="color:#94a3b8;font-size:13px;">Chưa có khách hàng.</div>
+                  {% endfor %}
                 </div>
-                <div class="chat-box" id="chatBox">{msg_html}</div>
-                <form method="POST" style="display:flex;gap:8px;align-items:center;">
-                  <input type="text" name="message" placeholder="Nhập tin nhắn trả lời khách..." style="margin-bottom:0;" required>
-                  <button type="submit" class="btn btn-primary" style="width:auto;padding:10px 18px;">Gửi</button>
-                </form>
-              {% else %}
-                <div style="color:#94a3b8;padding:20px;">Chọn một tài khoản bên trái để bắt đầu chat.</div>
-              {% endif %}
+                <div>
+                  {% if target_user %}
+                    <div style="font-size:13.5px;margin-bottom:10px;color:#94a3b8;">
+                      Đang chat với: <b style="color:#f8fafc;">{{ target_user.username }}</b>
+                      {% if target_user.phone %}• SĐT: <b style="color:#38bdf8;">{{ target_user.phone }}</b>{% endif %}
+                      • Ví: <b style="color:#34d399;">{{ "{:,}".format(target_user.balance) }}đ</b>
+                    </div>
+                    <div class="chat-box" id="chatBox">
+                      {% for m in messages %}
+                        <div class="msg-row {{ 'msg-me' if m.sender_role == 'admin' else 'msg-other' }}">
+                          <div>{{ m.body }}</div>
+                          <div class="msg-meta">{{ 'Admin' if m.sender_role == 'admin' else target_user.username }} • {{ m.created_at }}</div>
+                        </div>
+                      {% else %}
+                        <div style="color:#94a3b8;text-align:center;padding:24px;">Chưa có tin nhắn nào với khách này.</div>
+                      {% endfor %}
+                    </div>
+                    <form method="POST" style="display:flex;gap:8px;align-items:center;">
+                      <input type="text" name="message" placeholder="Nhập tin nhắn trả lời khách..." style="margin-bottom:0;" required>
+                      <button type="submit" class="btn btn-primary" style="width:auto;padding:10px 18px;">Gửi</button>
+                    </form>
+                  {% else %}
+                    <div style="color:#94a3b8;padding:20px;">Chọn một tài khoản bên trái để bắt đầu chat.</div>
+                  {% endif %}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-        <script>
-          const cb = document.getElementById('chatBox');
-          if (cb) cb.scrollTop = cb.scrollHeight;
-        </script>
-        """
+            <script>
+              const cb = document.getElementById('chatBox');
+              if (cb) cb.scrollTop = cb.scrollHeight;
+            </script>
+            """,
+            cust_rows=cust_rows,
+            target_user=target_user,
+            messages=messages,
+        )
         return render_page(body, user=user, active_nav="chat")
 
     if request.method == "POST":
@@ -987,31 +999,34 @@ def chat():
     )
     db.session.commit()
     messages = ChatMessage.query.filter_by(user_id=user.id).order_by(ChatMessage.id.asc()).all()
-    msg_html = "".join(
-        f"""
-        <div class="msg-row {'msg-me' if m.sender_role == 'user' else 'msg-other'}">
-          <div>{m.body}</div>
-          <div class="msg-meta">{'Bạn' if m.sender_role == 'user' else 'Admin hỗ trợ'} • {m.created_at}</div>
-        </div>
-        """
-        for m in messages
-    ) or '<div style="color:#94a3b8;text-align:center;padding:24px;">Gửi tin nhắn để chat trực tiếp với Admin ngay trên web.</div>'
 
-    body = f"""
-    <div style="max-width:760px;margin:12px auto;" class="card">
-      <h2>Chat trực tiếp với Admin</h2>
-      <p class="sub">Hỗ trợ đơn hàng, nạp tiền và tư vấn gói dịch vụ trực tiếp tại đây.</p>
-      <div class="chat-box" id="chatBox">{msg_html}</div>
-      <form method="POST" style="display:flex;gap:8px;align-items:center;">
-        <input type="text" name="message" placeholder="Nhập nội dung cần hỗ trợ..." style="margin-bottom:0;" required>
-        <button type="submit" class="btn btn-primary" style="width:auto;padding:10px 18px;">Gửi</button>
-      </form>
-    </div>
-    <script>
-      const cb = document.getElementById('chatBox');
-      if (cb) cb.scrollTop = cb.scrollHeight;
-    </script>
-    """
+    body = render_template_string(
+        """
+        <div style="max-width:760px;margin:12px auto;" class="card">
+          <h2>Chat trực tiếp với Admin</h2>
+          <p class="sub">Hỗ trợ đơn hàng, nạp tiền và tư vấn gói dịch vụ trực tiếp tại đây.</p>
+          <div class="chat-box" id="chatBox">
+            {% for m in messages %}
+              <div class="msg-row {{ 'msg-me' if m.sender_role == 'user' else 'msg-other' }}">
+                <div>{{ m.body }}</div>
+                <div class="msg-meta">{{ 'Bạn' if m.sender_role == 'user' else 'Admin hỗ trợ' }} • {{ m.created_at }}</div>
+              </div>
+            {% else %}
+              <div style="color:#94a3b8;text-align:center;padding:24px;">Gửi tin nhắn để chat trực tiếp với Admin ngay trên web.</div>
+            {% endfor %}
+          </div>
+          <form method="POST" style="display:flex;gap:8px;align-items:center;">
+            <input type="text" name="message" placeholder="Nhập nội dung cần hỗ trợ..." style="margin-bottom:0;" required>
+            <button type="submit" class="btn btn-primary" style="width:auto;padding:10px 18px;">Gửi</button>
+          </form>
+        </div>
+        <script>
+          const cb = document.getElementById('chatBox');
+          if (cb) cb.scrollTop = cb.scrollHeight;
+        </script>
+        """,
+        messages=messages,
+    )
     return render_page(body, user=user, active_nav="chat")
 
 
