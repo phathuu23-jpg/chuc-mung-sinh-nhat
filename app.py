@@ -90,28 +90,6 @@ def to_embed_url(raw_url: str) -> str:
     return url
 
 
-@app.route("/")
-def index():
-    movies = Movie.query.order_by(Movie.id.desc()).all()
-    return render_template("index.html", movies=movies, **auth_context())
-
-
-@app.route("/watch/<int:movie_id>")
-def watch(movie_id: int):
-    movie = Movie.query.get_or_404(movie_id)
-    related_movies = (
-        Movie.query.filter(Movie.id != movie.id)
-        .order_by(Movie.id.desc())
-        .limit(6)
-        .all()
-    )
-    return render_template(
-        "watch.html",
-        movie=movie,
-        embed_url=to_embed_url(movie.video_url),
-        related_movies=related_movies,
-        **auth_context(),
-    )
 def resolve_poster_url(movie) -> str:
     poster = (getattr(movie, "poster_url", "") or "").strip()
     if poster:
@@ -124,6 +102,36 @@ def resolve_poster_url(movie) -> str:
 
     return "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1200&q=80"
 
+
+@app.route("/")
+def index():
+    movies = Movie.query.order_by(Movie.id.desc()).all()
+    for m in movies:
+        m.poster_url = resolve_poster_url(m)
+    return render_template("index.html", movies=movies, **auth_context())
+
+
+@app.route("/watch/<int:movie_id>")
+def watch(movie_id: int):
+    movie = Movie.query.get_or_404(movie_id)
+    movie.poster_url = resolve_poster_url(movie)
+    related_movies = (
+        Movie.query.filter(Movie.id != movie.id)
+        .order_by(Movie.id.desc())
+        .limit(6)
+        .all()
+    )
+    for rm in related_movies:
+        rm.poster_url = resolve_poster_url(rm)
+    return render_template(
+        "watch.html",
+        movie=movie,
+        embed_url=to_embed_url(movie.video_url),
+        related_movies=related_movies,
+        **auth_context(),
+    )
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = None
@@ -132,6 +140,7 @@ def login():
         password = request.form.get("password", "").strip()
 
         if username == ADMIN_USER and password == ADMIN_PASS:
+            session.permanent = True
             session["is_logged_in"] = True
             session["is_admin"] = True
             session["username"] = username
@@ -206,6 +215,8 @@ def admin_panel():
                 success = f'Đã đăng phim "{title}" thành công.'
 
     movies = Movie.query.order_by(Movie.id.desc()).all()
+    for m in movies:
+        m.poster_url = resolve_poster_url(m)
     return render_template(
         "admin.html",
         movies=movies,
