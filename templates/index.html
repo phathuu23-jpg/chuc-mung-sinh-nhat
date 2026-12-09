@@ -1,0 +1,22 @@
+<nav class="topbar">
+  <a href="{{ url_for('index') }}" class="brand">CINEAI</a>
+  <a href="{{ url_for('index') }}" class="nav-pill active">Kho phim</a>
+
+  {% if is_admin %}
+    <a href="{{ url_for('admin_panel') }}" class="nav-pill">Đăng phim &amp; Quản trị</a>
+  {% endif %}
+
+  {% if is_logged_in %}
+    <span class="nav-user">{{ session.get('username') or ('Admin' if is_admin else 'Thành viên') }}</span>
+    <a href="{{ url_for('logout') }}" class="nav-pill">Đăng xuất</a>
+  {% else %}
+    {% if allow_guest_watch %}
+      <span class="nav-guest">Khách xem</span>
+    {% endif %}
+    <a href="{{ url_for('login') }}" class="nav-pill">Đăng nhập</a>
+  {% endif %}
+</nav>
+
+{% if is_admin %}
+  <a href="{{ url_for('admin_panel') }}" class="btn-upload">+ Đăng video mới</a>
+{% endif %}
