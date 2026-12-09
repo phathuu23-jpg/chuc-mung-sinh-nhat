@@ -105,10 +105,21 @@ def resolve_poster_url(movie) -> str:
 
 @app.route("/")
 def index():
-    movies = Movie.query.order_by(Movie.id.desc()).all()
+    q = request.args.get("q", "").strip()
+    query = Movie.query
+    if q:
+        pattern = f"%{q}%"
+        query = query.filter(
+            db.or_(
+                Movie.title.ilike(pattern),
+                Movie.genre.ilike(pattern),
+                Movie.description.ilike(pattern),
+            )
+        )
+    movies = query.order_by(Movie.id.desc()).all()
     for m in movies:
         m.poster_url = resolve_poster_url(m)
-    return render_template("index.html", movies=movies, **auth_context())
+    return render_template("index.html", movies=movies, q=q, **auth_context())
 
 
 @app.route("/watch/<int:movie_id>")
