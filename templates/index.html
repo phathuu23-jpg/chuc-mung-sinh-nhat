@@ -1,19 +1,117 @@
-<nav class="topbar">
-  <a href="{{ url_for('index') }}" class="brand">CINEAI</a>
-  <a href="{{ url_for('index') }}" class="nav-pill active">Kho phim</a>
+/* Thanh điều hướng chính */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  background: rgba(15, 15, 19, 0.88);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  overflow-x: auto;
+  scrollbar-width: none; /* Ẩn thanh cuộn trên Firefox */
+}
 
-  {% if is_admin %}
-    <a href="{{ url_for('admin_panel') }}" class="nav-pill">Đăng phim &amp; Quản trị</a>
-  {% endif %}
+.topbar::-webkit-scrollbar {
+  display: none; /* Ẩn thanh cuộn trên Chrome / Edge / Safari */
+}
 
-  {% if is_logged_in %}
-    <span class="nav-user">{{ session.get('username') or ('Admin' if is_admin else 'Thành viên') }}</span>
-    <a href="{{ url_for('logout') }}" class="nav-pill">Đăng xuất</a>
-  {% else %}
-    <a href="{{ url_for('login') }}" class="nav-pill">Đăng nhập</a>
-  {% endif %}
-</nav>
+/* Logo thương hiệu */
+.topbar .brand {
+  margin-right: auto; /* Đẩy các nút còn lại sang phải */
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  color: #fbbf24;
+  white-space: nowrap;
+}
 
-{% if is_admin %}
-  <a href="{{ url_for('admin_panel') }}" class="btn-upload">+ Đăng video mới</a>
-{% endif %}
+/* Các nút / liên kết dạng viên thuốc */
+.nav-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  color: #d4d4d8;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.nav-pill:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.nav-pill.active {
+  color: #18181b;
+  background: #fbbf24;
+  border-color: #fbbf24;
+  font-weight: 600;
+}
+
+/* Nhãn tên người dùng / Admin đang đăng nhập */
+.nav-user {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+}
+
+/* Nút hành động nổi bật: + Đăng video mới */
+.btn-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  color: #18181b;
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.btn-upload:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.35);
+}
+
+.btn-upload:active {
+  transform: translateY(0);
+}
+
+/* Tối ưu cho màn hình nhỏ (điện thoại) */
+@media (max-width: 640px) {
+  .topbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .topbar .brand {
+    font-size: 1rem;
+  }
+
+  .nav-pill,
+  .btn-upload {
+    padding: 6px 12px;
+    font-size: 0.8125rem;
+  }
+}
