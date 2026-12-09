@@ -3,3 +3,4 @@ Flask-SQLAlchemy
 Werkzeug
 gunicorn
 google-genai
+psycopg[binary]
