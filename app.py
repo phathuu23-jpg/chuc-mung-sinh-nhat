@@ -8,10 +8,11 @@ import logging
 from datetime import timedelta
 from functools import wraps
 from flask import (
-    Flask, render_template, request, redirect, url_for,
+    Flask, request, redirect, url_for,
     session, abort, g, render_template_string, jsonify
 )
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import inspect, text
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 import markupsafe
@@ -139,7 +140,11 @@ def security_headers(resp):
 def get_current_user():
     if "current_user" not in g:
         uid = session.get("user_id")
-        g.current_user = User.query.get(uid) if uid else None
+        try:
+            g.current_user = User.query.get(uid) if uid else None
+        except Exception:
+            db.session.rollback()
+            g.current_user = None
     return g.current_user
 
 
@@ -153,8 +158,8 @@ def admin_required(view):
     return wrapped
 
 
-def _extract_json_object(text):
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", (text or "").strip(), flags=re.MULTILINE).strip()
+def _extract_json_object(text_val):
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", (text_val or "").strip(), flags=re.MULTILINE).strip()
     try:
         return json.loads(cleaned)
     except Exception:
@@ -234,7 +239,7 @@ def ai_smart_filter_posts(query_text, posts):
         return None, ""
 
 
-HOME_TEMPLATE = """
+HOME_TEMPLATE = r"""
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -832,7 +837,7 @@ def login():
         username = (request.form.get("username") or "").strip()
         password = request.form.get("password") or ""
         user = User.query.filter_by(username=username).first()
-        if user and check_password_hash(user.password, password):
+        if user and user.password and check_password_hash(user.password, password):
             session.permanent = True
             session["user_id"] = user.id
             return redirect(next_url if next_url.startswith("/") else url_for("admin"))
@@ -887,15 +892,33 @@ def admin():
     return render_template_string(ADMIN_TEMPLATE, posts=posts_data, categories=CATEGORIES)
 
 
+def ensure_user_schema():
+    inspector = inspect(db.engine)
+    if "user" in inspector.get_table_names():
+        cols = {c["name"] for c in inspector.get_columns("user")}
+        if "password" not in cols:
+            db.session.execute(text('ALTER TABLE "user" ADD COLUMN password VARCHAR(200)'))
+            db.session.commit()
+        if "role" not in cols:
+            db.session.execute(text('ALTER TABLE "user" ADD COLUMN role VARCHAR(20) DEFAULT \'admin\''))
+            db.session.commit()
+
+
 def seed_default_data():
     admin_user = os.environ.get("ADMIN_USERNAME", "admin")
     admin_pass = os.environ.get("ADMIN_PASSWORD")
-    if admin_pass and not User.query.filter_by(username=admin_user).first():
-        db.session.add(User(
-            username=admin_user,
-            password=generate_password_hash(admin_pass),
-            role="admin",
-        ))
+    if admin_pass:
+        existing = User.query.filter_by(username=admin_user).first()
+        hashed = generate_password_hash(admin_pass)
+        if existing:
+            existing.password = hashed
+            existing.role = "admin"
+        else:
+            db.session.add(User(
+                username=admin_user,
+                password=hashed,
+                role="admin",
+            ))
     if InteractivePost.query.count() == 0:
         samples = [
             InteractivePost(
@@ -928,8 +951,13 @@ def seed_default_data():
 
 
 with app.app_context():
-    db.create_all()
-    seed_default_data()
+    try:
+        db.create_all()
+        ensure_user_schema()
+        seed_default_data()
+    except Exception as e:
+        db.session.rollback()
+        log.warning("DB init/seed warning: %s", e)
 
 
 if __name__ == "__main__":
