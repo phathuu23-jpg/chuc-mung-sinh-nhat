@@ -2,22 +2,39 @@ import os
 import re
 from functools import wraps
 from urllib.parse import parse_qs, urlparse
+
 from flask import Flask, render_template, request, redirect, url_for, session
+from flask_sqlalchemy import SQLAlchemy
+
 from storage import IS_CLOUD_READY, upload_media_to_cloud
 
-# Giả sử `app` và `db`, `Movie` đã được khởi tạo phía trên trong app.py:
-# app = Flask(__name__)
-# app.secret_key = os.environ.get("SECRET_KEY", "doi-chuoi-bi-mat-khac-di-nhe")
-# class Movie(db.Model):
-#     id = db.Column(db.Integer, primary_key=True)
-#     title = db.Column(db.String(200), nullable=False)
-#     genre = db.Column(db.String(100), default="")
-#     description = db.Column(db.Text, default="")
-#     video_url = db.Column(db.Text, default="")
-#     poster_url = db.Column(db.Text, default="")
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "doi-chuoi-bi-mat-khac-di-nhe")
+
+db_url = os.environ.get("DATABASE_URL", "sqlite:///movies.db")
+if db_url.startswith("postgres://"):
+    db_url = db_url.replace("postgres://", "postgresql://", 1)
+
+app.config["SQLALCHEMY_DATABASE_URI"] = db_url
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+db = SQLAlchemy(app)
 
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "123456")
+
+
+class Movie(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(200), nullable=False)
+    genre = db.Column(db.String(100), default="")
+    description = db.Column(db.Text, default="")
+    video_url = db.Column(db.Text, default="")
+    poster_url = db.Column(db.Text, default="")
+
+
+with app.app_context():
+    db.create_all()
 
 
 def auth_context() -> dict:
@@ -195,3 +212,7 @@ def delete_movie(movie_id: int):
     db.session.delete(movie)
     db.session.commit()
     return redirect(url_for("admin_panel"))
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
