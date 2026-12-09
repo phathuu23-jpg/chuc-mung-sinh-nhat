@@ -21,7 +21,7 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 db = SQLAlchemy(app)
 
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
-ADMIN_PASS = os.environ.get("ADMIN_PASS", "123456")
+ADMIN_PASS = os.environ.get("ADMIN_PASS", "Phatloc03@")
 
 
 class Movie(db.Model):
