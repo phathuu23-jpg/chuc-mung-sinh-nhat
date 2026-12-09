@@ -10,9 +10,6 @@
     <span class="nav-user">{{ session.get('username') or ('Admin' if is_admin else 'Thành viên') }}</span>
     <a href="{{ url_for('logout') }}" class="nav-pill">Đăng xuất</a>
   {% else %}
-    {% if allow_guest_watch %}
-      <span class="nav-guest">Khách xem</span>
-    {% endif %}
     <a href="{{ url_for('login') }}" class="nav-pill">Đăng nhập</a>
   {% endif %}
 </nav>
