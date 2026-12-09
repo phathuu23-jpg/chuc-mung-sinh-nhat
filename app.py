@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 from flask import Flask, render_template, request, redirect, url_for, session
 from flask_sqlalchemy import SQLAlchemy
 
+from ai_video import generate_and_store_video, list_videos_with_descriptions
 from storage import IS_CLOUD_READY, upload_media_to_cloud
 
 app = Flask(__name__)
@@ -61,7 +62,6 @@ def to_embed_url(raw_url: str) -> str:
     url = (raw_url or "").strip()
     if not url:
         return ""
-
     if "youtube.com/embed/" in url or "youtube-nocookie.com/embed/" in url:
         return url
 
@@ -79,7 +79,7 @@ def to_embed_url(raw_url: str) -> str:
                 return f"https://www.youtube.com/embed/{video_id}"
         for prefix in ("/shorts/", "/live/", "/v/"):
             if parsed.path.startswith(prefix):
-                video_id = parsed.path[len(prefix):].split("/")[0]
+                video_id = parsed.path[len(prefix) :].split("/")[0]
                 if video_id:
                     return f"https://www.youtube.com/embed/{video_id}"
 
@@ -138,16 +138,13 @@ def login():
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
-
         if username == ADMIN_USER and password == ADMIN_PASS:
             session.permanent = True
             session["is_logged_in"] = True
             session["is_admin"] = True
             session["username"] = username
             return redirect(url_for("admin_panel"))
-
         error = "Sai tài khoản hoặc mật khẩu quản trị."
-
     return render_template("login.html", error=error, **auth_context())
 
 
@@ -164,62 +161,129 @@ def logout():
 def admin_panel():
     error = None
     success = None
+    hf_items = []
+    hf_repo = ""
 
     if request.method == "POST":
-        title = request.form.get("title", "").strip()
-        genre = request.form.get("genre", "").strip()
-        description = request.form.get("description", "").strip()
-        video_url = request.form.get("video_url", "").strip()
-        poster_url = request.form.get("poster_url", "").strip()
+        action = (request.form.get("action") or "create_movie").strip()
 
-        video_file = request.files.get("video_file")
-        poster_file = request.files.get("poster_file")
+        if action == "generate_ai":
+            title = request.form.get("title", "").strip()
+            genre = request.form.get("genre", "").strip() or "AI Video"
+            prompt = request.form.get("prompt", "").strip()
+            description = request.form.get("description", "").strip() or prompt
 
-        if not title:
-            error = "Vui lòng nhập tên phim."
-        else:
-            final_video_url = video_url
-            final_poster_url = poster_url
+            if not title:
+                error = "Vui lòng nhập tên phim / clip AI."
+            elif not prompt:
+                error = "Vui lòng nhập prompt mô tả video AI."
+            else:
+                ai_video_url, ai_err = generate_and_store_video(prompt)
+                if ai_err:
+                    error = ai_err
+                elif ai_video_url:
+                    new_movie = Movie(
+                        title=title,
+                        genre=genre,
+                        description=description,
+                        video_url=ai_video_url,
+                        poster_url="",
+                    )
+                    db.session.add(new_movie)
+                    db.session.commit()
+                    success = f'Đã tạo video AI và đăng phim "{title}" thành công.'
+                else:
+                    error = "Không nhận được đường dẫn video AI."
 
-            if video_file and video_file.filename:
-                cloud_video_url, video_err = upload_media_to_cloud(
-                    video_file, folder_name="cineai/videos", resource_type="video"
-                )
-                if video_err:
-                    error = video_err
-                elif cloud_video_url:
-                    final_video_url = cloud_video_url
+        elif action == "fetch_hf":
+            hf_repo = request.form.get("hf_repo", "").strip()
+            if not hf_repo:
+                error = "Vui lòng nhập Repo ID dataset trên Hugging Face."
+            else:
+                try:
+                    hf_items = list_videos_with_descriptions(hf_repo, limit=15)
+                    if not hf_items:
+                        error = "Không tìm thấy file video phù hợp trong dataset này."
+                except Exception as exc:
+                    error = f"Lỗi lấy danh sách video từ Hugging Face: {exc}"
 
-            if not error and poster_file and poster_file.filename:
-                cloud_poster_url, poster_err = upload_media_to_cloud(
-                    poster_file, folder_name="cineai/posters", resource_type="image"
-                )
-                if poster_err:
-                    error = poster_err
-                elif cloud_poster_url:
-                    final_poster_url = cloud_poster_url
+        elif action == "import_hf":
+            title = request.form.get("title", "").strip()
+            genre = request.form.get("genre", "").strip() or "Hugging Face AI"
+            description = request.form.get("description", "").strip()
+            video_url = request.form.get("video_url", "").strip()
 
-            if not error and not final_video_url:
-                error = "Vui lòng dán link video hoặc tải file video lên Cloudinary."
-
-            if not error:
+            if not title or not video_url:
+                error = "Thiếu tên phim hoặc link video từ Hugging Face."
+            else:
                 new_movie = Movie(
                     title=title,
                     genre=genre,
                     description=description,
-                    video_url=final_video_url,
-                    poster_url=final_poster_url,
+                    video_url=video_url,
+                    poster_url="",
                 )
                 db.session.add(new_movie)
                 db.session.commit()
-                success = f'Đã đăng phim "{title}" thành công.'
+                success = f'Đã thêm phim "{title}" từ Hugging Face vào danh sách.'
+
+        else:
+            title = request.form.get("title", "").strip()
+            genre = request.form.get("genre", "").strip()
+            description = request.form.get("description", "").strip()
+            video_url = request.form.get("video_url", "").strip()
+            poster_url = request.form.get("poster_url", "").strip()
+            video_file = request.files.get("video_file")
+            poster_file = request.files.get("poster_file")
+
+            if not title:
+                error = "Vui lòng nhập tên phim."
+            else:
+                final_video_url = video_url
+                final_poster_url = poster_url
+
+                if video_file and video_file.filename:
+                    cloud_video_url, video_err = upload_media_to_cloud(
+                        video_file, folder_name="cineai/videos", resource_type="video"
+                    )
+                    if video_err:
+                        error = video_err
+                    elif cloud_video_url:
+                        final_video_url = cloud_video_url
+
+                if not error and poster_file and poster_file.filename:
+                    cloud_poster_url, poster_err = upload_media_to_cloud(
+                        poster_file, folder_name="cineai/posters", resource_type="image"
+                    )
+                    if poster_err:
+                        error = poster_err
+                    elif cloud_poster_url:
+                        final_poster_url = cloud_poster_url
+
+                if not error and not final_video_url:
+                    error = "Vui lòng dán link video hoặc tải file video lên Cloudinary."
+
+                if not error:
+                    new_movie = Movie(
+                        title=title,
+                        genre=genre,
+                        description=description,
+                        video_url=final_video_url,
+                        poster_url=final_poster_url,
+                    )
+                    db.session.add(new_movie)
+                    db.session.commit()
+                    success = f'Đã đăng phim "{title}" thành công.'
 
     movies = Movie.query.order_by(Movie.id.desc()).all()
     for m in movies:
         m.poster_url = resolve_poster_url(m)
+
     return render_template(
         "admin.html",
         movies=movies,
+        hf_items=hf_items,
+        hf_repo=hf_repo,
         error=error,
         success=success,
         **auth_context(),
