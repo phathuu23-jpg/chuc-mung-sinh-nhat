@@ -130,7 +130,7 @@
     {% endif %}
 
     <div class="card">
-      <h2>1. Tạo video AI từ Prompt & lưu lên kho phim</h2>
+      <h2>1. Tạo video AI từ Prompt &amp; lưu lên kho phim</h2>
       {% if not is_cloud_ready %}
         <div class="muted">Lưu ý: Cloudinary chưa cấu hình đầy đủ, video AI sẽ không tự lưu lên cloud cho đến khi đủ biến môi trường.</div>
       {% endif %}
@@ -142,10 +142,13 @@
         <label for="ai_genre">Thể loại</label>
         <input id="ai_genre" type="text" name="genre" value="AI Video" />
 
+        <label for="ai_description">Mô tả hiển thị (tùy chọn)</label>
+        <textarea id="ai_description" name="description" placeholder="Để trống nếu muốn dùng chính nội dung prompt làm mô tả..."></textarea>
+
         <label for="ai_prompt">Câu lệnh mô tả cảnh quay (Prompt)</label>
         <textarea id="ai_prompt" name="prompt" placeholder="Mô tả chi tiết khung cảnh, ánh sáng, chuyển động camera..." required></textarea>
 
-        <button type="submit">Tạo video AI & đăng phim</button>
+        <button type="submit">Tạo video AI &amp; đăng phim</button>
       </form>
     </div>
 
