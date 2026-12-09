@@ -112,7 +112,17 @@ def watch(movie_id: int):
         related_movies=related_movies,
         **auth_context(),
     )
+def resolve_poster_url(movie) -> str:
+    poster = (getattr(movie, "poster_url", "") or "").strip()
+    if poster:
+        return poster
 
+    embed = to_embed_url(getattr(movie, "video_url", "") or "")
+    match = re.search(r"/embed/([0-9A-Za-z_-]{11})", embed)
+    if match:
+        return f"https://img.youtube.com/vi/{match.group(1)}/hqdefault.jpg"
+
+    return "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1200&q=80"
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
