@@ -4,3 +4,4 @@ Werkzeug
 gunicorn
 google-genai
 psycopg[binary]
+cloudinary
