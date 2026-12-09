@@ -9,18 +9,20 @@
   padding: 12px 20px;
   background: rgba(15, 15, 19, 0.88);
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   overflow-x: auto;
-  scrollbar-width: none; /* Ẩn thanh cuộn trên Firefox */
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
 }
 
 .topbar::-webkit-scrollbar {
-  display: none; /* Ẩn thanh cuộn trên Chrome / Edge / Safari */
+  display: none;
 }
 
 /* Logo thương hiệu */
 .topbar .brand {
-  margin-right: auto; /* Đẩy các nút còn lại sang phải */
+  margin-right: auto;
   font-size: 1.15rem;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -29,7 +31,7 @@
   white-space: nowrap;
 }
 
-/* Các nút / liên kết dạng viên thuốc */
+/* Các nút điều hướng dạng viên thuốc */
 .nav-pill {
   display: inline-flex;
   align-items: center;
@@ -43,7 +45,7 @@
   color: #d4d4d8;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 .nav-pill:hover {
@@ -59,7 +61,7 @@
   font-weight: 600;
 }
 
-/* Nhãn tên người dùng / Admin đang đăng nhập */
+/* Nhãn tài khoản đang đăng nhập */
 .nav-user {
   padding: 6px 12px;
   border-radius: 999px;
@@ -71,7 +73,7 @@
   border: 1px solid rgba(251, 191, 36, 0.28);
 }
 
-/* Nút hành động nổi bật: + Đăng video mới */
+/* Nút hành động chính: + Đăng video mới */
 .btn-upload {
   display: inline-flex;
   align-items: center;
@@ -85,6 +87,7 @@
   color: #18181b;
   background: linear-gradient(135deg, #fbbf24, #f59e0b);
   box-shadow: 0 4px 14px rgba(245, 158, 11, 0.25);
+  will-change: transform;
   transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 
@@ -98,7 +101,6 @@
   transform: translateY(0);
 }
 
-/* Tối ưu cho màn hình nhỏ (điện thoại) */
 @media (max-width: 640px) {
   .topbar {
     padding: 10px 12px;
