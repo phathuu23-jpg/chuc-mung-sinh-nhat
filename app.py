@@ -77,6 +77,8 @@ AI_MODEL_CANDIDATES = [
 
 _AI_CACHE = {}
 _AI_CACHE_TTL = 180
+_ACTIVE_VIEWERS = {}
+_ACTIVE_WINDOW_SEC = 300
 
 GENRES = [
     "Tất cả",
@@ -115,6 +117,29 @@ class MovieComment(db.Model):
     movie_id = db.Column(db.Integer, db.ForeignKey("movie.id"), nullable=False)
     author = db.Column(db.String(80), default="Khán giả")
     content = db.Column(db.Text, nullable=False)
+
+
+class SavedNote(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    movie_id = db.Column(db.Integer, db.ForeignKey("movie.id"), nullable=True)
+    reader_name = db.Column(db.String(80), default="Người xem")
+    note_text = db.Column(db.Text, nullable=False)
+
+
+def track_active_viewer(movie_id=0):
+    sid = session.get("_viewer_sid")
+    if not sid:
+        sid = secrets.token_hex(12)
+        session["_viewer_sid"] = sid
+    now = time.time()
+    _ACTIVE_VIEWERS[sid] = {"ts": now, "movie_id": movie_id}
+    expired = [k for k, v in _ACTIVE_VIEWERS.items() if (now - v["ts"]) > _ACTIVE_WINDOW_SEC]
+    for k in expired:
+        _ACTIVE_VIEWERS.pop(k, None)
+    if movie_id:
+        count = sum(1 for v in _ACTIVE_VIEWERS.values() if v.get("movie_id") == movie_id)
+        return max(1, count)
+    return max(1, len(_ACTIVE_VIEWERS))
 
 
 def _allowed_ext(filename, allowed_set):
@@ -333,24 +358,26 @@ HOME_TEMPLATE = r"""
     body{background:#090d16;color:#f8fafc;padding-bottom:84px}
     .topbar{background:rgba(15,23,42,0.92);backdrop-filter:blur(12px);border-bottom:1px solid #1e293b;padding:14px 0;position:sticky;top:0;z-index:100}
     .topbar-inner{max-width:1180px;margin:0 auto;padding:0 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-    .brand{font-size:21px;font-weight:900;color:#fff;text-decoration:none;display:flex;align-items:center;gap:9px;letter-spacing:0.3px}
+    .brand{font-size:21px;font-weight:900;color:#fff;text-decoration:none;display:flex;align-items:center;gap:9px}
     .brand i{color:#f43f5e}
-    .nav-links{display:flex;gap:8px;align-items:center}
-    .nav-links a{color:#cbd5e1;text-decoration:none;font-size:13px;font-weight:700;padding:8px 15px;border-radius:999px;background:#1e293b;transition:0.18s}
+    .nav-links{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .nav-links a{color:#cbd5e1;text-decoration:none;font-size:13px;font-weight:700;padding:8px 14px;border-radius:999px;background:#1e293b;transition:0.18s}
     .nav-links a:hover,.nav-links a.active{background:#f43f5e;color:#fff}
+    .user-chip{font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid #10b981;color:#a7f3d0;display:inline-flex;align-items:center;gap:6px}
+    .guest-chip{font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:999px;background:#1e293b;color:#94a3b8;display:inline-flex;align-items:center;gap:6px}
     .container{max-width:1180px;margin:22px auto;padding:0 18px}
 
-    .hero{background:linear-gradient(135deg,#1e1b4b 0%,#2a102b 55%,#0f172a 100%);border:1px solid #334155;border-radius:20px;padding:24px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;box-shadow:0 14px 36px rgba(0,0,0,0.35)}
+    .hero{background:linear-gradient(135deg,#1e1b4b 0%,#2a102b 55%,#0f172a 100%);border:1px solid #334155;border-radius:20px;padding:24px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
     .hero h1{font-size:25px;color:#fff;margin-bottom:7px}
     .hero p{font-size:14px;color:#cbd5e1;line-height:1.55;max-width:680px}
-    .hero-cta{display:flex;gap:10px;flex-wrap:wrap}
+    .hero-stats{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .stat-pill{background:rgba(9,13,22,0.75);border:1px solid #334155;color:#e2e8f0;padding:8px 13px;border-radius:12px;font-size:12.5px;font-weight:700}
 
-    .search-panel{background:#111827;border:1px solid #1f2937;border-radius:18px;padding:16px;margin-bottom:20px;box-shadow:0 6px 20px rgba(0,0,0,0.2)}
+    .search-panel{background:#111827;border:1px solid #1f2937;border-radius:18px;padding:16px;margin-bottom:20px}
     .search-row{display:flex;gap:10px;flex-wrap:wrap}
     .search-row input{flex:1;min-width:210px;background:#090d16;color:#fff;border:1px solid #334155;border-radius:12px;padding:10px 14px;font-size:14.5px;outline:none}
     .search-row input:focus{border-color:#f43f5e}
-    .btn{border:none;border-radius:12px;padding:0 18px;height:42px;font-weight:700;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;text-decoration:none;transition:0.18s}
-    .btn:hover{filter:brightness(1.06)}
+    .btn{border:none;border-radius:12px;padding:0 18px;height:42px;font-weight:700;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;text-decoration:none}
     .btn-primary{background:#f43f5e;color:#fff}
     .btn-ai{background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff}
     .btn-light{background:#1e293b;color:#e2e8f0}
@@ -367,7 +394,7 @@ HOME_TEMPLATE = r"""
     .genre-pill.active,.genre-pill:hover{background:#f43f5e;color:#fff;border-color:#f43f5e}
 
     .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:18px}
-    .card{background:#111827;border:1px solid #1f2937;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;transition:0.2s;box-shadow:0 6px 18px rgba(0,0,0,0.22)}
+    .card{background:#111827;border:1px solid #1f2937;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;transition:0.2s}
     .card:hover{transform:translateY(-4px);border-color:#f43f5e}
     .poster-wrap{position:relative;width:100%;height:175px;background:#1e293b;overflow:hidden}
     .poster{width:100%;height:100%;object-fit:cover;display:block}
@@ -382,7 +409,6 @@ HOME_TEMPLATE = r"""
     .card-actions{margin-top:auto;padding-top:10px;display:flex;gap:8px;align-items:center;justify-content:space-between}
     .watch-btn{background:#f43f5e;color:#fff;text-decoration:none;padding:8px 13px;border-radius:10px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
     .like-btn{background:#1e293b;color:#e2e8f0;border:1px solid #334155;padding:8px 11px;border-radius:10px;font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
-    .like-btn:hover{border-color:#f43f5e;color:#fda4af}
 
     .ai-fab{position:fixed;bottom:22px;right:22px;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#f43f5e,#6366f1);color:#fff;border:none;font-size:22px;box-shadow:0 8px 24px rgba(0,0,0,0.45);cursor:pointer;z-index:1000}
     .ai-panel{position:fixed;bottom:88px;right:22px;width:360px;max-width:calc(100vw - 32px);background:#111827;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,0.55);border:1px solid #334155;overflow:hidden;z-index:1000;display:none;flex-direction:column}
@@ -405,6 +431,13 @@ HOME_TEMPLATE = r"""
       <div class="nav-links">
         <a href="/" class="active">Kho phim</a>
         <a href="/admin"><i class="fa-solid fa-cloud-arrow-up"></i> Đăng phim &amp; Quản trị</a>
+        {% if current_user %}
+          <span class="user-chip"><i class="fa-solid fa-user-check"></i> {{ current_user.username }}</span>
+          <a href="/logout">Đăng xuất</a>
+        {% else %}
+          <span class="guest-chip"><i class="fa-regular fa-user"></i> Khách xem</span>
+          <a href="/login">Đăng nhập</a>
+        {% endif %}
       </div>
     </div>
   </header>
@@ -413,9 +446,10 @@ HOME_TEMPLATE = r"""
     <section class="hero">
       <div>
         <h1>Xem Phim Mượt Mà — Gợi Ý Thông Minh</h1>
-        <p>Trải nghiệm xem phim tập trung, rõ nét, tìm nhanh theo thể loại hoặc tâm trạng và đăng tải/quản lý video dễ dàng.</p>
+        <p>Tìm nhanh theo thể loại hoặc tâm trạng, lưu ghi chú/bình luận dễ dàng và đăng tải phim trực tiếp.</p>
       </div>
-      <div class="hero-cta">
+      <div class="hero-stats">
+        <span class="stat-pill"><i class="fa-solid fa-users"></i> {{ active_viewers }} người đang xem</span>
         <a href="/admin" class="btn btn-primary"><i class="fa-solid fa-plus"></i> Đăng video mới</a>
       </div>
     </section>
@@ -636,9 +670,10 @@ DETAIL_TEMPLATE = r"""
   <style>
     *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',sans-serif}
     body{background:#090d16;color:#f8fafc;padding:20px}
-    .wrap{max-width:920px;margin:0 auto;background:#111827;border:1px solid #1f2937;border-radius:18px;padding:24px;box-shadow:0 12px 32px rgba(0,0,0,0.35)}
+    .wrap{max-width:920px;margin:0 auto;background:#111827;border:1px solid #1f2937;border-radius:18px;padding:24px}
     .top-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
     a{color:#fda4af;text-decoration:none;font-weight:700;font-size:13.5px}
+    .badge-user{font-size:12px;font-weight:700;padding:5px 11px;border-radius:999px;background:#1e293b;color:#a7f3d0;border:1px solid #334155}
     h1{margin-top:14px;font-size:24px;color:#fff}
     .meta{display:flex;gap:10px;flex-wrap:wrap;color:#94a3b8;font-size:13px;margin:10px 0 16px;align-items:center}
     .pill{background:rgba(244,63,94,0.18);color:#fda4af;padding:3px 10px;border-radius:999px;font-weight:700}
@@ -649,8 +684,13 @@ DETAIL_TEMPLATE = r"""
     .btn{background:#f43f5e;color:#fff;border:none;padding:10px 16px;border-radius:10px;font-weight:700;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
     .btn-dark{background:#1e293b;color:#e2e8f0;border:1px solid #334155}
     .desc{line-height:1.65;color:#e2e8f0;margin-bottom:20px;background:#090d16;padding:16px;border-radius:12px;border:1px solid #1e293b}
-    input,textarea{width:100%;padding:10px 12px;border:1px solid #334155;background:#090d16;color:#fff;border-radius:10px;margin-bottom:10px;font-family:inherit;font-size:14px}
-    .cmt{border-bottom:1px solid #1f2937;padding:11px 0;font-size:14px}
+    .alert{padding:11px 14px;border-radius:10px;margin-bottom:14px;font-size:13.5px;font-weight:600}
+    .alert.ok{background:rgba(16,185,129,0.16);border:1px solid #10b981;color:#a7f3d0}
+    .alert.err{background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca}
+    .two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:12px}
+    .box-card{background:#090d16;border:1px solid #1e293b;border-radius:14px;padding:15px}
+    input,textarea{width:100%;padding:10px 12px;border:1px solid #334155;background:#111827;color:#fff;border-radius:10px;margin-bottom:10px;font-family:inherit;font-size:14px}
+    .cmt{border-bottom:1px solid #1f2937;padding:10px 0;font-size:13.5px}
     .toast{position:fixed;bottom:22px;left:22px;background:#1e293b;color:#fff;border:1px solid #475569;padding:10px 15px;border-radius:10px;font-size:13px;font-weight:600;opacity:0;transform:translateY(8px);transition:0.2s;pointer-events:none;z-index:1001}
     .toast.show{opacity:1;transform:translateY(0)}
   </style>
@@ -659,7 +699,10 @@ DETAIL_TEMPLATE = r"""
   <div class="wrap">
     <div class="top-bar">
       <a href="/"><i class="fa-solid fa-arrow-left"></i> Quay lại kho phim</a>
-      <a href="/admin">Quản trị phim</a>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <span class="badge-user"><i class="fa-regular fa-user"></i> {{ current_user.username if current_user else 'Khách xem' }}</span>
+        <a href="/admin">Quản trị phim</a>
+      </div>
     </div>
 
     <h1>{{ movie.title }}</h1>
@@ -668,7 +711,16 @@ DETAIL_TEMPLATE = r"""
       <span><i class="fa-regular fa-calendar"></i> {{ movie.year }}</span>
       <span><i class="fa-regular fa-clock"></i> {{ movie.duration }}</span>
       <span><i class="fa-regular fa-eye"></i> {{ movie.views }} lượt xem</span>
+      <span><i class="fa-solid fa-users"></i> {{ active_viewers }} đang xem</span>
     </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for cat, msg in messages %}
+          <div class="alert {{ 'ok' if cat == 'success' else 'err' }}">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
 
     <div class="player">
       {% if player_kind == 'video' %}
@@ -691,20 +743,43 @@ DETAIL_TEMPLATE = r"""
 
     <div class="desc">{{ movie.description|nl2br }}</div>
 
-    <hr style="margin:20px 0;border:none;border-top:1px solid #1f2937;">
-    <h3>Bình luận khán giả ({{ comments|length }})</h3>
-    <form method="post" style="margin-top:12px;">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="text" name="author" placeholder="Tên của bạn (tùy chọn)">
-      <textarea name="content" rows="3" placeholder="Viết cảm nhận của bạn về bộ phim..." required></textarea>
-      <button type="submit" class="btn">Gửi bình luận</button>
-    </form>
+    <div class="two-col">
+      <div class="box-card">
+        <h3>Bình luận khán giả ({{ comments|length }})</h3>
+        <form method="post" style="margin-top:10px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="form_type" value="comment">
+          <input type="text" name="author" value="{{ current_user.username if current_user else '' }}" placeholder="Tên của bạn hiển thị khi xem">
+          <textarea name="content" rows="3" placeholder="Viết cảm nhận của bạn về bộ phim..." required></textarea>
+          <button type="submit" class="btn">Gửi &amp; lưu bình luận</button>
+        </form>
+        {% for c in comments %}
+        <div class="cmt">
+          <strong>{{ c.author }}</strong>: <span>{{ c.content }}</span>
+        </div>
+        {% else %}
+        <div class="cmt" style="color:#94a3b8;">Chưa có bình luận nào.</div>
+        {% endfor %}
+      </div>
 
-    {% for c in comments %}
-    <div class="cmt">
-      <strong>{{ c.author }}</strong>: <span>{{ c.content }}</span>
+      <div class="box-card">
+        <h3>Lưu chữ / Ghi chú phim ({{ notes|length }})</h3>
+        <form method="post" style="margin-top:10px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="form_type" value="note">
+          <input type="text" name="reader_name" value="{{ current_user.username if current_user else '' }}" placeholder="Tên người lưu ghi chú">
+          <textarea name="note_text" rows="3" placeholder="Lưu đoạn trích, mốc thời gian hoặc ghi chú chữ..." required></textarea>
+          <button type="submit" class="btn btn-dark">Lưu ghi chú chữ</button>
+        </form>
+        {% for n in notes %}
+        <div class="cmt">
+          <strong>{{ n.reader_name }}</strong>: <span>{{ n.note_text }}</span>
+        </div>
+        {% else %}
+        <div class="cmt" style="color:#94a3b8;">Chưa có ghi chú chữ nào được lưu.</div>
+        {% endfor %}
+      </div>
     </div>
-    {% endfor %}
   </div>
 
   <div class="toast" id="toast">Đã sao chép link!</div>
@@ -754,12 +829,14 @@ ADMIN_TEMPLATE = r"""
   <style>
     *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',sans-serif}
     body{background:#090d16;color:#f8fafc;padding:20px}
-    .wrap{max-width:940px;margin:0 auto;background:#111827;border:1px solid #1f2937;border-radius:18px;padding:24px;box-shadow:0 12px 32px rgba(0,0,0,0.35)}
+    .wrap{max-width:940px;margin:0 auto;background:#111827;border:1px solid #1f2937;border-radius:18px;padding:24px}
     .top-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
     a{color:#fda4af;text-decoration:none;font-weight:700;font-size:13.5px}
+    .user-badge{font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid #10b981;color:#a7f3d0}
     .alert{padding:12px 14px;border-radius:11px;margin-bottom:14px;font-size:13.5px;font-weight:600}
     .alert.ok{background:rgba(16,185,129,0.16);border:1px solid #10b981;color:#a7f3d0}
     .alert.err{background:rgba(239,68,68,0.16);border:1px solid #ef4444;color:#fecaca}
+    .storage-note{background:rgba(99,102,241,0.12);border:1px solid #4338ca;color:#e0e7ff;padding:11px 14px;border-radius:12px;font-size:13px;margin-bottom:16px;line-height:1.5}
     .panel-box{background:#090d16;border:1px solid #1e293b;border-radius:14px;padding:16px;margin-bottom:18px}
     .panel-title{font-size:15px;font-weight:800;margin-bottom:10px;color:#fff;display:flex;align-items:center;gap:8px}
     label{display:block;font-size:12.5px;color:#cbd5e1;margin-bottom:5px;font-weight:600}
@@ -777,10 +854,15 @@ ADMIN_TEMPLATE = r"""
   <div class="wrap">
     <div class="top-bar">
       <h2><i class="fa-solid fa-clapperboard"></i> Đăng Video &amp; Quản Trị Phim</h2>
-      <div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <span class="user-badge"><i class="fa-solid fa-user-check"></i> {{ current_user.username }}</span>
         <a href="/">Xem trang chủ</a> &nbsp;|&nbsp;
         <a href="/logout">Đăng xuất</a>
       </div>
+    </div>
+
+    <div class="storage-note">
+      <strong>Lưu ý lưu trữ:</strong> Dữ liệu phim, bình luận và ghi chú chữ được lưu vào database (PostgreSQL nếu có <code>DATABASE_URL</code>). Với file video/poster tải trực tiếp lên Render không gắn Disk, file có thể bị xóa khi restart/redeploy — ưu tiên dùng link video ngoài (YouTube/MP4/CDN) hoặc gắn Persistent Disk nếu muốn giữ file lâu dài.
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -890,6 +972,25 @@ ADMIN_TEMPLATE = r"""
       <div style="color:#94a3b8;font-size:13.5px;">Chưa có bình luận nào.</div>
       {% endfor %}
     </div>
+
+    <div class="panel-box">
+      <div class="panel-title"><i class="fa-regular fa-bookmark"></i> Ghi Chú Chữ Đã Lưu ({{ recent_notes|length }})</div>
+      {% for n in recent_notes %}
+      <div class="cmt-item">
+        <div>
+          <strong>{{ n.reader_name }}</strong> (Phim #{{ n.movie_id or 'Chung' }}): <span>{{ n.note_text }}</span>
+        </div>
+        <form method="post" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="delete_note">
+          <input type="hidden" name="note_id" value="{{ n.id }}">
+          <button type="submit" class="btn" style="background:#dc2626;padding:5px 10px;font-size:12px;">Xóa</button>
+        </form>
+      </div>
+      {% else %}
+      <div style="color:#94a3b8;font-size:13.5px;">Chưa có ghi chú chữ nào.</div>
+      {% endfor %}
+    </div>
   </div>
 
   <script>
@@ -922,6 +1023,7 @@ ADMIN_TEMPLATE = r"""
 def index():
     q = (request.args.get("q") or "").strip()
     genre = (request.args.get("genre") or "").strip()
+    active_viewers = track_active_viewer(0)
 
     base = Movie.query
     if genre and genre != "Tất cả":
@@ -957,6 +1059,8 @@ def index():
         active_genre=genre,
         ai_reason=ai_reason,
         genres=GENRES,
+        current_user=get_current_user(),
+        active_viewers=active_viewers,
     )
 
 
@@ -964,23 +1068,46 @@ def index():
 def movie_detail(movie_id):
     movie = Movie.query.get_or_404(movie_id)
     if request.method == "POST":
-        author = (request.form.get("author") or "").strip() or "Khán giả"
-        content = (request.form.get("content") or "").strip()
-        if content:
-            db.session.add(MovieComment(movie_id=movie.id, author=author[:80], content=content[:1000]))
-            db.session.commit()
+        form_type = request.form.get("form_type") or "comment"
+        if form_type == "note":
+            reader = (request.form.get("reader_name") or "").strip() or (get_current_user().username if get_current_user() else "Người xem")
+            note_txt = (request.form.get("note_text") or "").strip()
+            if note_txt:
+                last_n = SavedNote.query.filter_by(movie_id=movie.id).order_by(SavedNote.id.desc()).first()
+                if last_n and last_n.note_text == note_txt[:1000]:
+                    flash("Ghi chú này đã được lưu trước đó.", "error")
+                else:
+                    db.session.add(SavedNote(movie_id=movie.id, reader_name=reader[:80], note_text=note_txt[:1000]))
+                    db.session.commit()
+                    flash("Đã lưu ghi chú chữ thành công!", "success")
+        else:
+            author = (request.form.get("author") or "").strip() or (get_current_user().username if get_current_user() else "Khán giả")
+            content = (request.form.get("content") or "").strip()
+            if content:
+                last_c = MovieComment.query.filter_by(movie_id=movie.id).order_by(MovieComment.id.desc()).first()
+                if last_c and last_c.content == content[:1000]:
+                    flash("Bình luận này vừa được gửi rồi.", "error")
+                else:
+                    db.session.add(MovieComment(movie_id=movie.id, author=author[:80], content=content[:1000]))
+                    db.session.commit()
+                    flash("Đã gửi & lưu bình luận!", "success")
         return redirect(url_for("movie_detail", movie_id=movie.id))
 
     movie.views = (movie.views or 0) + 1
     db.session.commit()
+    active_viewers = track_active_viewer(movie.id)
     embed_url, player_kind = to_embed_url(movie.video_url)
     comments = MovieComment.query.filter_by(movie_id=movie.id).order_by(MovieComment.id.desc()).limit(50).all()
+    notes = SavedNote.query.filter_by(movie_id=movie.id).order_by(SavedNote.id.desc()).limit(50).all()
     return render_template_string(
         DETAIL_TEMPLATE,
         movie=movie,
         embed_url=embed_url,
         player_kind=player_kind,
         comments=comments,
+        notes=notes,
+        current_user=get_current_user(),
+        active_viewers=active_viewers,
     )
 
 
@@ -1112,6 +1239,7 @@ def admin():
                 _remove_local_upload_if_owned(obj.video_url)
                 _remove_local_upload_if_owned(obj.poster_url)
                 MovieComment.query.filter_by(movie_id=obj.id).delete()
+                SavedNote.query.filter_by(movie_id=obj.id).delete()
                 db.session.delete(obj)
                 db.session.commit()
                 flash(f"Đã xóa phim #{mid}.", "success")
@@ -1124,6 +1252,15 @@ def admin():
                 db.session.delete(cmt)
                 db.session.commit()
                 flash("Đã xóa bình luận.", "success")
+            return redirect(url_for("admin"))
+
+        if action == "delete_note":
+            nid = request.form.get("note_id", type=int)
+            note_obj = SavedNote.query.get(nid)
+            if note_obj:
+                db.session.delete(note_obj)
+                db.session.commit()
+                flash("Đã xóa ghi chú chữ.", "success")
             return redirect(url_for("admin"))
 
         title = (request.form.get("title") or "").strip()
@@ -1181,11 +1318,14 @@ def admin():
 
     rows = Movie.query.order_by(Movie.id.desc()).limit(100).all()
     recent_comments = MovieComment.query.order_by(MovieComment.id.desc()).limit(30).all()
+    recent_notes = SavedNote.query.order_by(SavedNote.id.desc()).limit(30).all()
     return render_template_string(
         ADMIN_TEMPLATE,
         movies=[serialize_movie(m) for m in rows],
         recent_comments=recent_comments,
+        recent_notes=recent_notes,
         genres=GENRES,
+        current_user=get_current_user(),
     )
 
 
