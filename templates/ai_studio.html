@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Video Studio - Quản trị</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      background: #1e293b;
+      border-bottom: 1px solid #334155;
+    }
+    .topbar a {
+      color: #93c5fd;
+      text-decoration: none;
+      margin-left: 14px;
+      font-weight: 600;
+    }
+    .container {
+      max-width: 960px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+    h2 {
+      margin-top: 0;
+      font-size: 18px;
+      color: #f8fafc;
+    }
+    label {
+      display: block;
+      margin: 10px 0 6px;
+      font-size: 14px;
+      color: #cbd5e1;
+    }
+    input[type="text"],
+    textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 14px;
+    }
+    textarea {
+      min-height: 84px;
+      resize: vertical;
+    }
+    button {
+      margin-top: 12px;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    .btn-save {
+      background: #16a34a;
+      margin-top: 6px;
+    }
+    .btn-save:hover {
+      background: #15803d;
+    }
+    .alert-err {
+      background: #7f1d1d;
+      border: 1px solid #ef4444;
+      color: #fecaca;
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .alert-ok {
+      background: #14532d;
+      border: 1px solid #22c55e;
+      color: #bbf7d0;
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .hf-item {
+      border-top: 1px solid #334155;
+      padding-top: 14px;
+      margin-top: 14px;
+    }
+    .muted {
+      color: #94a3b8;
+      font-size: 13px;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div><strong>AI Video Studio</strong></div>
+    <div>
+      <a href="{{ url_for('index') }}">Trang chủ</a>
+      <a href="{{ url_for('admin_panel') }}">Quản lý phim</a>
+      <a href="{{ url_for('logout') }}">Đăng xuất</a>
+    </div>
+  </div>
+
+  <div class="container">
+    {% if error %}
+      <div class="alert-err">{{ error }}</div>
+    {% endif %}
+    {% if success %}
+      <div class="alert-ok">{{ success }}</div>
+    {% endif %}
+
+    <div class="card">
+      <h2>1. Tạo video AI từ Prompt & lưu lên kho phim</h2>
+      {% if not is_cloud_ready %}
+        <div class="muted">Lưu ý: Cloudinary chưa cấu hình đầy đủ, video AI sẽ không tự lưu lên cloud cho đến khi đủ biến môi trường.</div>
+      {% endif %}
+      <form method="POST">
+        <input type="hidden" name="action" value="generate_ai" />
+        <label for="ai_title">Tên phim / clip</label>
+        <input id="ai_title" type="text" name="title" placeholder="Ví dụ: Thành phố mưa đêm cyberpunk" required />
+
+        <label for="ai_genre">Thể loại</label>
+        <input id="ai_genre" type="text" name="genre" value="AI Video" />
+
+        <label for="ai_prompt">Câu lệnh mô tả cảnh quay (Prompt)</label>
+        <textarea id="ai_prompt" name="prompt" placeholder="Mô tả chi tiết khung cảnh, ánh sáng, chuyển động camera..." required></textarea>
+
+        <button type="submit">Tạo video AI & đăng phim</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>2. Lấy danh sách video kèm mô tả từ Hugging Face Hub</h2>
+      <form method="POST">
+        <input type="hidden" name="action" value="fetch_hf" />
+        <label for="hf_repo">Repo ID dataset công khai trên Hugging Face</label>
+        <input id="hf_repo" type="text" name="hf_repo" value="{{ hf_repo or '' }}" placeholder="Ví dụ: tên_tài_khoản/tên_dataset_video" required />
+        <button type="submit">Lấy danh sách video</button>
+      </form>
+
+      {% if hf_items %}
+        {% for item in hf_items %}
+          <div class="hf-item">
+            <form method="POST">
+              <input type="hidden" name="action" value="import_hf" />
+              <label>Tên phim</label>
+              <input type="text" name="title" value="{{ item.title }}" required />
+
+              <label>Thể loại</label>
+              <input type="text" name="genre" value="Hugging Face AI" />
+
+              <label>Mô tả</label>
+              <textarea name="description">{{ item.description }}</textarea>
+
+              <label>Link video</label>
+              <input type="text" name="video_url" value="{{ item.video_url }}" required />
+
+              <div class="muted">File nguồn: {{ item.file_path }}</div>
+              <button type="submit" class="btn-save">Thêm vào danh sách phim</button>
+            </form>
+          </div>
+        {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>
