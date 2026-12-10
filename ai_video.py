@@ -1,158 +1,185 @@
-import base64
-import csv
-import io
-import json
 import os
-from pathlib import Path
-from urllib.parse import unquote
+import re
+from typing import Any, Dict, List
+from urllib.parse import quote
 
+import requests
 from google import genai
-from huggingface_hub import HfApi, hf_hub_download, hf_hub_url
-from storage import upload_media_to_cloud
+from google.genai import types
 
-VIDEO_EXTENSIONS = (".mp4", ".webm", ".mov", ".avi", ".mkv")
+VIDEO_EXTS = (".mp4", ".webm", ".mov", ".m4v", ".avi", ".mkv")
+
+# Danh sách dataset công khai gợi ý để lấy phim nhanh trên Hugging Face
+RECOMMENDED_HF_REPOS = [
+    {
+        "repo_id": "nateraw/kinetics-mini",
+        "label": "Kinetics Mini (Clip hành động / sinh hoạt)",
+    },
+    {
+        "repo_id": "sayakpaul/ucf101-subset",
+        "label": "UCF101 Subset (Thể thao / kỹ năng / chuyển động)",
+    },
+    {
+        "repo_id": "raushan-turk/Video-Dataset-Sample",
+        "label": "Video Dataset Sample (Clip mẫu đa dạng)",
+    },
+]
 
 
-def generate_and_store_video(prompt: str, folder_name: str = "cineai/ai_videos"):
-    """Tạo video AI từ prompt qua Gemini và đẩy lên Cloudinary."""
+def _get_gemini_client() -> genai.Client:
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        raise RuntimeError("Thiếu biến môi trường GEMINI_API_KEY trên Render.")
+    return genai.Client(api_key=api_key)
+
+
+def generate_video_with_ai(prompt: str, title: str = "") -> Dict[str, Any]:
+    """
+    Tạo kịch bản / gợi ý prompt tối ưu bằng Gemini và thử gọi Veo nếu khả dụng.
+    Trả về dict gồm: video_url, poster_url, refined_prompt, note.
+    """
     clean_prompt = (prompt or "").strip()
     if not clean_prompt:
-        return None, "Vui lòng nhập prompt mô tả video AI."
+        raise ValueError("Prompt mô tả video AI không được để trống.")
 
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        return None, "Chưa cấu hình biến môi trường GEMINI_API_KEY."
+    client = _get_gemini_client()
 
+    # Tối ưu prompt tiếng Anh & tóm tắt cảnh quay bằng Gemini model chuẩn
+    refined_prompt = clean_prompt
     try:
-        client = genai.Client(api_key=api_key)
-        response = client.interactions.create(
-            model="gemini-omni-1.2-flash",
-            input=clean_prompt,
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=(
+                "Chuyển mô tả video sau thành 1 prompt ngắn gọn, chi tiết bằng tiếng Anh "
+                "phù hợp để tạo video AI (nêu rõ chủ thể, bối cảnh, ánh sáng, chuyển động camera). "
+                "Chỉ trả về đúng 1 đoạn prompt, không giải thích thêm:\n"
+                f"Tiêu đề: {title}\nMô tả: {clean_prompt}"
+            ),
         )
-        output_video = getattr(response, "output_video", None)
-        raw_data = getattr(output_video, "data", None) if output_video else None
-        if not raw_data:
-            return None, "Model không trả về dữ liệu video."
+        if resp and getattr(resp, "text", None):
+            candidate = resp.text.strip().strip('"')
+            if candidate:
+                refined_prompt = candidate
+    except Exception:
+        refined_prompt = clean_prompt
 
-        if isinstance(raw_data, bytes):
-            video_bytes = raw_data
-        else:
-            video_bytes = base64.b64decode(raw_data)
-
-        file_like = io.BytesIO(video_bytes)
-        file_like.filename = "ai_generated.mp4"
-
-        return upload_media_to_cloud(
-            file_like, folder_name=folder_name, resource_type="video"
-        )
+    # Thử gọi Veo (nếu project/API key của bạn đã mở quyền Veo)
+    try:
+        if hasattr(client, "models") and hasattr(client.models, "generate_videos"):
+            operation = client.models.generate_videos(
+                model="veo-2.0-generate-001",
+                prompt=refined_prompt,
+                config=types.GenerateVideosConfig(
+                    aspect_ratio="16:9",
+                    number_of_videos=1,
+                ),
+            )
+            # Nếu trả về URI trực tiếp trong response/operation
+            generated_videos = getattr(getattr(operation, "response", None), "generated_videos", None) or []
+            if generated_videos:
+                vid_obj = generated_videos[0]
+                video_file = getattr(vid_obj, "video", None)
+                uri = getattr(video_file, "uri", None)
+                if uri:
+                    return {
+                        "video_url": uri,
+                        "poster_url": "",
+                        "refined_prompt": refined_prompt,
+                        "note": "Đã tạo video qua Veo.",
+                    }
     except Exception as exc:
-        return None, f"Lỗi tạo video AI: {exc}"
+        err_msg = str(exc)
+        raise RuntimeError(
+            "API Gemini hiện chưa trả về file video trực tiếp cho tài khoản này "
+            f"(chi tiết: {err_msg[:180]}). Bạn có thể dùng prompt tối ưu bên dưới để tạo video ở công cụ AI ngoài rồi dán link/tải file ở mục 1."
+        )
+
+    raise RuntimeError(
+        "Model tạo video chưa khả dụng trên API key hiện tại. Hãy dán link video MP4/YouTube hoặc tải file ở mục 1."
+    )
 
 
-def search_video_datasets(query: str = "video caption", limit: int = 5):
-    """Tìm các dataset công khai trên Hugging Face theo từ khóa."""
-    api = HfApi()
-    datasets = api.list_datasets(search=query, limit=limit)
-    return [
-        {
-            "repo_id": ds.id,
-            "downloads": ds.downloads or 0,
-            "likes": ds.likes or 0,
-        }
-        for ds in datasets
-    ]
+def _build_hf_resolve_url(repo_id: str, file_path: str) -> str:
+    safe_repo = "/".join(part.strip("/") for part in repo_id.strip().split("/") if part.strip())
+    safe_path = "/".join(quote(part, safe="") for part in file_path.lstrip("/").split("/"))
+    return f"https://huggingface.co/datasets/{safe_repo}/resolve/main/{safe_path}?download=true"
 
 
-def _load_captions_map(api: HfApi, repo_id: str, all_files: list[str]) -> dict[str, str]:
-    """Đọc metadata.jsonl hoặc metadata.csv (nếu có) để ánh xạ tên file -> mô tả."""
-    captions: dict[str, str] = {}
-
-    for meta_path in all_files:
-        name = Path(meta_path).name.lower()
-        parent = str(Path(meta_path).parent)
-        prefix = "" if parent in ("", ".") else f"{parent.rstrip('/')}/"
-
-        if name == "metadata.jsonl":
-            local_file = hf_hub_download(
-                repo_id=repo_id, filename=meta_path, repo_type="dataset"
-            )
-            with open(local_file, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    row = json.loads(line)
-                    rel_file = (
-                        row.get("file_name") or row.get("video") or ""
-                    ).strip()
-                    desc = (
-                        row.get("text")
-                        or row.get("caption")
-                        or row.get("description")
-                        or ""
-                    ).strip()
-                    if rel_file:
-                        full_key = rel_file if "/" in rel_file else f"{prefix}{rel_file}"
-                        captions[full_key] = desc
-                        captions[Path(rel_file).name] = desc
-
-        elif name == "metadata.csv":
-            local_file = hf_hub_download(
-                repo_id=repo_id, filename=meta_path, repo_type="dataset"
-            )
-            with open(local_file, "r", encoding="utf-8", newline="") as f:
-                reader = csv.DictReader(f)
-                for row in reader:
-                    rel_file = (
-                        row.get("file_name") or row.get("video") or ""
-                    ).strip()
-                    desc = (
-                        row.get("text")
-                        or row.get("caption")
-                        or row.get("description")
-                        or ""
-                    ).strip()
-                    if rel_file:
-                        full_key = rel_file if "/" in rel_file else f"{prefix}{rel_file}"
-                        captions[full_key] = desc
-                        captions[Path(rel_file).name] = desc
-
-    return captions
+def _humanize_title_from_path(file_path: str, index: int) -> str:
+    base = os.path.basename(file_path)
+    stem, _ = os.path.splitext(base)
+    cleaned = re.sub(r"[_\-]+", " ", stem).strip()
+    if not cleaned or cleaned.isdigit():
+        return f"Clip Phim Mẫu #{index}"
+    return cleaned.title()
 
 
-def list_videos_with_descriptions(repo_id: str, limit: int = 20):
-    """Lấy danh sách file video kèm mô tả và link tải trực tiếp từ một dataset."""
+def list_videos_with_descriptions(repo_id: str, limit: int = 24) -> List[Dict[str, str]]:
+    """
+    Lấy danh sách file video kèm mô tả từ Hugging Face Hub API.
+    Ưu tiên ghép kèm file .txt / .json / .md cùng tên nếu có trong repo.
+    """
     clean_repo = (repo_id or "").strip()
-    if not clean_repo:
-        return []
+    if not clean_repo or "/" not in clean_repo:
+        raise ValueError("Repo ID không hợp lệ. Vui lòng nhập theo định dạng owner/dataset_name.")
 
-    api = HfApi()
-    all_files = api.list_repo_files(repo_id=clean_repo, repo_type="dataset")
+    api_url = f"https://huggingface.co/api/datasets/{clean_repo}/tree/main?recursive=true"
+    resp = requests.get(api_url, timeout=20)
+    if resp.status_code == 404:
+        raise RuntimeError(f"Không tìm thấy dataset '{clean_repo}' trên Hugging Face Hub.")
+    if resp.status_code != 200:
+        raise RuntimeError(f"Lỗi khi truy cập Hugging Face Hub (HTTP {resp.status_code}).")
 
-    video_files = [
-        f for f in all_files if f.lower().endswith(VIDEO_EXTENSIONS)
-    ][:limit]
+    entries = resp.json()
+    if not isinstance(entries, list):
+        raise RuntimeError("Dữ liệu trả về từ Hugging Face Hub không đúng định dạng danh sách file.")
 
-    captions_map = _load_captions_map(api, clean_repo, all_files)
+    # Gom nội dung mô tả văn bản nếu có file đi kèm
+    text_notes: Dict[str, str] = {}
+    video_paths: List[str] = []
 
-    results = []
-    for file_path in video_files:
-        filename = Path(file_path).name
-        title = Path(file_path).stem.replace("_", " ").replace("-", " ").strip()
-        description = (
-            captions_map.get(file_path)
-            or captions_map.get(filename)
-            or f"Video từ dataset {clean_repo} ({filename})"
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") and item.get("type") != "file":
+            continue
+        path = (item.get("path") or "").strip()
+        if not path:
+            continue
+        lower = path.lower()
+        if lower.endswith(VIDEO_EXTS):
+            video_paths.append(path)
+        elif lower.endswith((".txt", ".md", ".caption")):
+            stem, _ = os.path.splitext(lower)
+            text_notes[stem] = path
+
+    if not video_paths:
+        raise RuntimeError(
+            f"Dataset '{clean_repo}' không chứa file video trực tiếp (.mp4, .webm, .mov...). "
+            "Hãy chọn một dataset khác hoặc thử repo gợi ý."
         )
-        download_url = hf_hub_url(
-            repo_id=clean_repo, filename=file_path, repo_type="dataset"
-        )
+
+    results: List[Dict[str, str]] = []
+    for idx, vpath in enumerate(video_paths[:limit], start=1):
+        stem, _ = os.path.splitext(vpath.lower())
+        description = f"Video lấy từ dataset Hugging Face: {clean_repo} ({os.path.basename(vpath)})."
+
+        note_path = text_notes.get(stem)
+        if note_path:
+            try:
+                note_url = _build_hf_resolve_url(clean_repo, note_path)
+                n_resp = requests.get(note_url, timeout=8)
+                if n_resp.status_code == 200 and n_resp.text.strip():
+                    description = n_resp.text.strip()[:400]
+            except Exception:
+                pass
+
         results.append(
             {
-                "title": title,
-                "file_path": file_path,
+                "title": _humanize_title_from_path(vpath, idx),
                 "description": description,
-                "video_url": unquote(download_url),
+                "video_url": _build_hf_resolve_url(clean_repo, vpath),
+                "file_path": vpath,
             }
         )
 
