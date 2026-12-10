@@ -21,7 +21,7 @@
       align-items: center;
       gap: 10px;
       padding: 12px 18px;
-      background: rgba(15, 15, 19, 0.9);
+      background: rgba(15, 15, 19, 0.92);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -57,7 +57,7 @@
     }
     h2 { margin: 0 0 10px; font-size: 1.12rem; color: #ffffff; }
     label { display: block; margin: 11px 0 5px; font-size: 0.88rem; color: #d4d4d8; }
-    input[type="text"], input[type="file"], textarea {
+    input[type="text"], input[type="search"], input[type="file"], textarea {
       width: 100%;
       padding: 10px 12px;
       border-radius: 10px;
@@ -66,9 +66,13 @@
       color: #ffffff;
       font-size: 0.92rem;
     }
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: rgba(251, 191, 36, 0.55);
+    }
     textarea { min-height: 78px; resize: vertical; }
 
-    button {
+    button, .btn-link {
       margin-top: 12px;
       padding: 10px 16px;
       border: 0;
@@ -76,14 +80,31 @@
       background: #2563eb;
       color: #ffffff;
       font-weight: 600;
+      font-size: 0.9rem;
       cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
     }
     button:hover { background: #1d4ed8; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+
     .btn-gold { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #18181b; font-weight: 700; }
+    .btn-gold:hover { filter: brightness(1.04); }
     .btn-green { background: #16a34a; }
     .btn-green:hover { background: #15803d; }
+    .btn-subtle {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #e4e4e7;
+    }
+    .btn-subtle:hover { background: rgba(255, 255, 255, 0.15); }
     .btn-danger { background: #dc2626; margin-top: 0; padding: 7px 12px; font-size: 0.84rem; }
     .btn-danger:hover { background: #b91c1c; }
+
+    .btn-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
     .preset-row {
       display: flex;
@@ -109,6 +130,7 @@
       padding: 12px 14px;
       border-radius: 10px;
       margin-bottom: 16px;
+      white-space: pre-line;
     }
     .alert-ok {
       background: rgba(34, 197, 94, 0.16);
@@ -128,17 +150,20 @@
       border-top: 1px solid rgba(255, 255, 255, 0.08);
     }
     .movie-row:first-of-type { border-top: 0; }
+    .movie-row.hidden-row { display: none; }
     .hf-item {
       margin-top: 16px;
       padding-top: 16px;
       border-top: 1px solid rgba(255, 255, 255, 0.08);
     }
+    .filter-bar { margin: 10px 0 6px; }
   </style>
 </head>
 <body>
   <nav class="topbar">
     <a href="{{ url_for('index') }}" class="brand">CINEAI</a>
     <a href="{{ url_for('index') }}" class="nav-pill">Kho phim</a>
+    <a href="{{ url_for('ai_studio') }}" class="nav-pill">AI Studio</a>
     <a href="{{ url_for('logout') }}" class="nav-pill">Đăng xuất</a>
   </nav>
 
@@ -158,7 +183,7 @@
       <div class="muted">
         Trạng thái Cloudinary: {{ 'Đã sẵn sàng' if is_cloud_ready else 'Chưa đủ biến môi trường' }}
       </div>
-      <form method="POST" enctype="multipart/form-data">
+      <form method="POST" enctype="multipart/form-data" data-loading-text="Đang tải &amp; đăng phim...">
         <input type="hidden" name="action" value="create_movie" />
         <label for="title">Tên phim</label>
         <input id="title" type="text" name="title" required />
@@ -187,7 +212,7 @@
 
     <section class="card">
       <h2>2. Tạo video AI từ Prompt &amp; lưu lên kho phim</h2>
-      <form method="POST">
+      <form method="POST" data-loading-text="Đang xử lý AI...">
         <input type="hidden" name="action" value="generate_ai" />
         <label for="ai_title">Tên phim / clip AI</label>
         <input id="ai_title" type="text" name="title" required />
@@ -214,13 +239,13 @@
             <button
               type="button"
               class="preset-chip"
-              onclick="fillHfRepo('{{ r.repo_id }}')"
+              data-repo-id="{{ r.repo_id }}"
             >{{ r.label }}</button>
           {% endfor %}
         </div>
       {% endif %}
 
-      <form method="POST" id="fetchHfForm">
+      <form method="POST" id="fetchHfForm" data-loading-text="Đang quét dataset...">
         <input type="hidden" name="action" value="fetch_hf" />
         <label for="hf_repo">Repo ID dataset công khai trên Hugging Face</label>
         <input id="hf_repo" type="text" name="hf_repo" value="{{ hf_repo or '' }}" placeholder="Ví dụ: owner/dataset_name" required />
@@ -230,7 +255,7 @@
       {% if hf_items %}
         {% for item in hf_items %}
           <div class="hf-item">
-            <form method="POST">
+            <form method="POST" data-loading-text="Đang thêm phim...">
               <input type="hidden" name="action" value="import_hf" />
               <label>Tên phim</label>
               <input type="text" name="title" value="{{ item.title }}" required />
@@ -244,8 +269,16 @@
               <label>Link video</label>
               <input type="text" name="video_url" value="{{ item.video_url }}" required />
 
+              <label>Link ảnh poster (tùy chọn)</label>
+              <input type="text" name="poster_url" placeholder="https://..." />
+
               <div class="muted">File nguồn: {{ item.file_path }}</div>
-              <button type="submit" class="btn-green">Thêm vào danh sách phim</button>
+              <div class="btn-group">
+                <button type="submit" class="btn-green">Thêm vào danh sách phim</button>
+                <a href="{{ item.video_url }}" target="_blank" rel="noopener noreferrer" class="btn-link btn-subtle">
+                  Mở kiểm tra link
+                </a>
+              </div>
             </form>
           </div>
         {% endfor %}
@@ -255,21 +288,34 @@
     <section class="card">
       <h2>4. Danh sách phim hiện có ({{ movies|length }})</h2>
       {% if movies %}
-        {% for movie in movies %}
-          <div class="movie-row">
-            <div>
-              <strong>{{ movie.title }}</strong>
-              <span class="muted">
-                {% if movie.genre %}· {{ movie.genre }}{% endif %}
-                · {{ movie.views or 0 }} lượt xem
-              </span>
-              <div class="muted">{{ movie.video_url }}</div>
+        <div class="filter-bar">
+          <input
+            type="search"
+            id="adminMovieFilter"
+            placeholder="Lọc nhanh phim theo tên hoặc thể loại..."
+            aria-label="Lọc nhanh danh sách phim"
+          />
+        </div>
+        <div id="adminMovieList">
+          {% for movie in movies %}
+            <div
+              class="movie-row"
+              data-search="{{ ((movie.title or '') ~ ' ' ~ (movie.genre or ''))|lower }}"
+            >
+              <div>
+                <strong>{{ movie.title }}</strong>
+                <span class="muted">
+                  {% if movie.genre %}· {{ movie.genre }}{% endif %}
+                  · {{ movie.views or 0 }} lượt xem
+                </span>
+                <div class="muted">{{ movie.video_url }}</div>
+              </div>
+              <form method="POST" action="{{ url_for('delete_movie', movie_id=movie.id) }}" onsubmit="return confirm('Xóa phim này?');">
+                <button type="submit" class="btn-danger">Xóa</button>
+              </form>
             </div>
-            <form method="POST" action="{{ url_for('delete_movie', movie_id=movie.id) }}" onsubmit="return confirm('Xóa phim này?');">
-              <button type="submit" class="btn-danger">Xóa</button>
-            </form>
-          </div>
-        {% endfor %}
+          {% endfor %}
+        </div>
       {% else %}
         <div class="muted">Chưa có phim nào.</div>
       {% endif %}
@@ -277,13 +323,41 @@
   </main>
 
   <script>
-    function fillHfRepo(repoId) {
-      const input = document.getElementById("hf_repo");
-      if (input) {
-        input.value = repoId;
-        input.focus();
+    (function () {
+      const repoInput = document.getElementById("hf_repo");
+      document.querySelectorAll(".preset-chip[data-repo-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const repoId = btn.getAttribute("data-repo-id") || "";
+          if (repoInput && repoId) {
+            repoInput.value = repoId;
+            repoInput.focus();
+          }
+        });
+      });
+
+      document.querySelectorAll("form[data-loading-text]").forEach((form) => {
+        form.addEventListener("submit", () => {
+          const submitBtn = form.querySelector('button[type="submit"]');
+          const loadingText = form.getAttribute("data-loading-text") || "Đang xử lý...";
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = loadingText;
+          }
+        });
+      });
+
+      const filterInput = document.getElementById("adminMovieFilter");
+      const rows = Array.from(document.querySelectorAll("#adminMovieList .movie-row"));
+      if (filterInput && rows.length) {
+        filterInput.addEventListener("input", () => {
+          const q = filterInput.value.trim().toLowerCase();
+          rows.forEach((row) => {
+            const hay = row.getAttribute("data-search") || "";
+            row.classList.toggle("hidden-row", Boolean(q) && !hay.includes(q));
+          });
+        });
       }
-    }
+    })();
   </script>
 </body>
 </html>
