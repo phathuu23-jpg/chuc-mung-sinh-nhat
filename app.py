@@ -12,6 +12,7 @@ from flask import (
     session,
     url_for,
 )
+from sqlalchemy import inspect, text
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ai_video import (
@@ -99,14 +100,9 @@ class User(db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
 
 
-def _slugify(text: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", (text or "").strip().lower()).strip("-")
+def _slugify(text_value: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (text_value or "").strip().lower()).strip("-")
     return slug or f"phim-{int(datetime.utcnow().timestamp())}"
-
-
-def _ensure_movie_slugs_and_columns() -> None:
-   
-from sqlalchemy import inspect, text
 
 
 def _ensure_movie_slugs_and_columns() -> None:
@@ -158,6 +154,7 @@ def _ensure_movie_slugs_and_columns() -> None:
     except Exception:
         db.session.rollback()
         raise
+
 
 with app.app_context():
     _ensure_movie_slugs_and_columns()
