@@ -105,51 +105,59 @@ def _slugify(text: str) -> str:
 
 
 def _ensure_movie_slugs_and_columns() -> None:
+   
+from sqlalchemy import inspect, text
+
+
+def _ensure_movie_slugs_and_columns() -> None:
     db.create_all()
     try:
-        conn = db.engine.connect()
-        existing_cols = {
-            row[1] for row in conn.exec_driver_sql("PRAGMA table_info(movies)").fetchall()
-        }
+        inspector = inspect(db.engine)
+        if not inspector.has_table("movies"):
+            return
+
+        existing_cols = {col["name"] for col in inspector.get_columns("movies")}
+        dialect = db.engine.dialect.name
+        bool_default = "FALSE" if dialect == "postgresql" else "0"
+
         alter_statements = {
             "slug": "ALTER TABLE movies ADD COLUMN slug VARCHAR(220)",
             "banner_url": "ALTER TABLE movies ADD COLUMN banner_url VARCHAR(1000) DEFAULT ''",
             "current_ep": "ALTER TABLE movies ADD COLUMN current_ep INTEGER NOT NULL DEFAULT 1",
             "total_ep": "ALTER TABLE movies ADD COLUMN total_ep INTEGER NOT NULL DEFAULT 0",
-            "is_completed": "ALTER TABLE movies ADD COLUMN is_completed BOOLEAN NOT NULL DEFAULT 0",
+            "is_completed": f"ALTER TABLE movies ADD COLUMN is_completed BOOLEAN NOT NULL DEFAULT {bool_default}",
             "audio_tags": "ALTER TABLE movies ADD COLUMN audio_tags VARCHAR(120) NOT NULL DEFAULT 'Vietsub'",
             "release_year": "ALTER TABLE movies ADD COLUMN release_year INTEGER NOT NULL DEFAULT 2026",
             "rating": "ALTER TABLE movies ADD COLUMN rating INTEGER NOT NULL DEFAULT 5",
-            "is_recommended": "ALTER TABLE movies ADD COLUMN is_recommended BOOLEAN NOT NULL DEFAULT 0",
+            "is_recommended": f"ALTER TABLE movies ADD COLUMN is_recommended BOOLEAN NOT NULL DEFAULT {bool_default}",
             "rank_order": "ALTER TABLE movies ADD COLUMN rank_order INTEGER NOT NULL DEFAULT 999",
-            "updated_at": "ALTER TABLE movies ADD COLUMN updated_at DATETIME",
+            "updated_at": "ALTER TABLE movies ADD COLUMN updated_at TIMESTAMP",
         }
-        if existing_cols:
+
+        with db.engine.begin() as conn:
             for col_name, ddl in alter_statements.items():
                 if col_name not in existing_cols:
-                    conn.exec_driver_sql(ddl)
-            conn.commit()
-        conn.close()
+                    conn.execute(text(ddl))
+
+        changed = False
+        for m in Movie.query.all():
+            if not m.slug:
+                base = _slugify(m.title)
+                candidate = base
+                idx = 2
+                while Movie.query.filter(Movie.slug == candidate, Movie.id != m.id).first():
+                    candidate = f"{base}-{idx}"
+                    idx += 1
+                m.slug = candidate
+                changed = True
+            if not m.updated_at:
+                m.updated_at = datetime.utcnow()
+                changed = True
+        if changed:
+            db.session.commit()
     except Exception:
-        pass
-
-    changed = False
-    for m in Movie.query.all():
-        if not m.slug:
-            base = _slugify(m.title)
-            candidate = base
-            idx = 2
-            while Movie.query.filter(Movie.slug == candidate, Movie.id != m.id).first():
-                candidate = f"{base}-{idx}"
-                idx += 1
-            m.slug = candidate
-            changed = True
-        if not m.updated_at:
-            m.updated_at = datetime.utcnow()
-            changed = True
-    if changed:
-        db.session.commit()
-
+        db.session.rollback()
+        raise
 
 with app.app_context():
     _ensure_movie_slugs_and_columns()
