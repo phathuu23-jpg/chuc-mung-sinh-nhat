@@ -25,30 +25,86 @@
     }
     a { color: inherit; text-decoration: none; }
 
+    /* Topbar + Nút 3 gạch + Nút Đăng nhập */
     .topbar {
       display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
       padding: 12px 20px; border-bottom: 1px solid var(--border);
-      background: rgba(10, 14, 22, 0.92); position: sticky; top: 0; z-index: 20;
+      background: rgba(10, 14, 22, 0.94); position: sticky; top: 0; z-index: 30;
       backdrop-filter: blur(8px);
     }
+    .left-group { display: flex; align-items: center; gap: 12px; }
+    .menu-btn {
+      width: 38px; height: 38px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font-size: 19px; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    .menu-btn:hover { border-color: var(--accent); color: var(--accent); }
     .brand { font-weight: 800; letter-spacing: 0.06em; color: var(--accent); font-size: 20px; }
+
     .search-box { display: flex; gap: 8px; flex: 1; max-width: 360px; }
     .search-box input {
       width: 100%; padding: 7px 12px; border-radius: 8px;
       border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13.5px;
     }
-    .nav-actions { display: flex; gap: 8px; align-items: center; font-size: 13.5px; flex-wrap: wrap; }
+
+    .auth-area { position: relative; display: flex; align-items: center; gap: 8px; }
+    .btn-gold {
+      padding: 8px 15px; border-radius: 8px; background: var(--accent);
+      color: #111; font-weight: 700; border: none; cursor: pointer; font-size: 13.5px;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
     .btn-ghost {
       padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer;
+      background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer; font-size: 13px;
     }
-    .btn-gold {
-      padding: 7px 14px; border-radius: 8px; background: var(--accent);
-      color: #111; font-weight: 700; border: none; cursor: pointer;
+
+    .login-dropdown {
+      display: none; position: absolute; right: 0; top: calc(100% + 8px);
+      min-width: 210px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 6px; z-index: 45; box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    }
+    .login-dropdown.open { display: flex; flex-direction: column; gap: 4px; }
+    .dropdown-item {
+      padding: 9px 12px; border-radius: 7px; font-size: 13.5px; color: var(--text);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .dropdown-item:hover { background: var(--surface-2); color: var(--accent); }
+    .dropdown-divider { height: 1px; background: var(--border); margin: 4px 0; }
+
+    /* Drawer Menu 3 gạch */
+    .drawer-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.62);
+      z-index: 50;
+    }
+    .drawer-backdrop.open { display: block; }
+    .drawer {
+      position: fixed; top: 0; left: -290px; width: 280px; max-width: 82vw;
+      height: 100vh; background: var(--surface); border-right: 1px solid var(--border);
+      z-index: 60; padding: 18px 16px; transition: left 0.22s ease;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .drawer.open { left: 0; }
+    .drawer-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 12px; margin-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    .drawer-close {
+      background: transparent; border: none; color: var(--muted);
+      font-size: 22px; cursor: pointer; padding: 2px 6px;
+    }
+    .drawer-link {
+      padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 600;
+      color: var(--text); display: block;
+    }
+    .drawer-link:hover { background: var(--surface-2); color: var(--accent); }
+    .drawer-section {
+      font-size: 11px; text-transform: uppercase; color: var(--muted);
+      letter-spacing: 0.06em; margin: 10px 12px 4px; font-weight: 700;
     }
 
     .container { max-width: 1320px; margin: 0 auto; padding: 24px 20px 56px; }
-
     .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
     .chip {
       padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
@@ -151,8 +207,42 @@
   </style>
 </head>
 <body>
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="sideDrawer" aria-label="Menu điều hướng">
+    <div class="drawer-head">
+      <span class="brand">CINEAI</span>
+      <button type="button" class="drawer-close" id="closeDrawer" aria-label="Đóng menu">&times;</button>
+    </div>
+
+    <div class="drawer-section">Khám phá</div>
+    <a href="{{ url_for('index') }}" class="drawer-link">Trang chủ</a>
+    <a href="{{ url_for('index', section='new') }}" class="drawer-link">Phim mới cập nhật</a>
+    <a href="{{ url_for('index', section='hot') }}" class="drawer-link">Phim xem nhiều</a>
+
+    <div class="drawer-section">Tài khoản &amp; Quản trị</div>
+    {% if user_name %}
+      <span class="drawer-link" style="color: var(--accent); cursor: default;">Khách: {{ user_name }}</span>
+      <a href="{{ url_for('user_logout') }}" class="drawer-link">Đăng xuất khách</a>
+    {% else %}
+      <a href="{{ url_for('user_login') }}" class="drawer-link">Đăng nhập khách hàng</a>
+      <a href="{{ url_for('register') }}" class="drawer-link">Đăng ký tài khoản</a>
+    {% endif %}
+
+    <div class="drawer-divider"></div>
+    {% if is_admin %}
+      <a href="{{ url_for('admin') }}" class="drawer-link">Quản trị phim (Admin)</a>
+      <a href="{{ url_for('ai_studio') }}" class="drawer-link">AI Studio</a>
+      <a href="{{ url_for('logout') }}" class="drawer-link">Đăng xuất Admin</a>
+    {% else %}
+      <a href="{{ url_for('login') }}" class="drawer-link">Đăng nhập Admin</a>
+    {% endif %}
+  </aside>
+
   <header class="topbar">
-    <a href="{{ url_for('index') }}" class="brand">CINEAI</a>
+    <div class="left-group">
+      <button type="button" class="menu-btn" id="openDrawer" aria-label="Mở menu">&#9776;</button>
+      <a href="{{ url_for('index') }}" class="brand">CINEAI</a>
+    </div>
 
     <form method="GET" action="{{ url_for('index') }}" class="search-box">
       {% if selected_genre %}
@@ -162,21 +252,35 @@
       <button type="submit" class="btn-gold">Tìm</button>
     </form>
 
-    <div class="nav-actions">
-      {% if is_admin %}
-        <a href="{{ url_for('admin') }}" class="btn-ghost">Quản trị phim</a>
-        <a href="{{ url_for('ai_studio') }}" class="btn-ghost">AI Studio</a>
-        <a href="{{ url_for('logout') }}" class="btn-ghost">Thoát Admin</a>
+    <div class="auth-area">
+      {% if is_admin or user_name %}
+        <button type="button" class="btn-gold" id="loginMenuBtn">
+          {{ user_name or "Admin" }} &#9662;
+        </button>
       {% else %}
-        <a href="{{ url_for('admin') }}" class="btn-ghost">Admin</a>
+        <button type="button" class="btn-gold" id="loginMenuBtn">
+          Đăng nhập &#9662;
+        </button>
       {% endif %}
 
-      {% if user_name %}
-        <span style="color: var(--muted);">Chào, <strong style="color:#fff;">{{ user_name }}</strong></span>
-        <a href="{{ url_for('user_logout') }}" class="btn-ghost">Đăng xuất</a>
-      {% else %}
-        <a href="{{ url_for('user_login') }}" class="btn-gold">Đăng nhập</a>
-      {% endif %}
+      <div class="login-dropdown" id="loginDropdown">
+        {% if is_admin %}
+          <a href="{{ url_for('admin') }}" class="dropdown-item">Quản trị phim</a>
+          <a href="{{ url_for('ai_studio') }}" class="dropdown-item">AI Studio</a>
+          <div class="dropdown-divider"></div>
+          <a href="{{ url_for('logout') }}" class="dropdown-item">Thoát Admin</a>
+        {% else %}
+          <a href="{{ url_for('user_login') }}" class="dropdown-item">Đăng nhập khách</a>
+          <a href="{{ url_for('register') }}" class="dropdown-item">Đăng ký khách</a>
+          <div class="dropdown-divider"></div>
+          <a href="{{ url_for('login') }}" class="dropdown-item">Đăng nhập Admin</a>
+        {% endif %}
+
+        {% if user_name %}
+          <div class="dropdown-divider"></div>
+          <a href="{{ url_for('user_logout') }}" class="dropdown-item">Đăng xuất ({{ user_name }})</a>
+        {% endif %}
+      </div>
     </div>
   </header>
 
@@ -221,7 +325,7 @@
               <div class="poster-title">{{ m.title }}</div>
             </a>
           {% else %}
-            <div class="empty-msg">Chưa có phim phù hợp. Vào <strong>Admin</strong> để đăng phim mới.</div>
+            <div class="empty-msg">Chưa có phim phù hợp. Bấm <strong>Đăng nhập</strong> &rarr; <strong>Đăng nhập Admin</strong> để đăng phim mới.</div>
           {% endfor %}
         </div>
       </section>
@@ -256,6 +360,33 @@
         } else {
           track.scrollBy({ left: step, behavior: "smooth" });
         }
+      });
+    }
+
+    const openDrawer = document.getElementById("openDrawer");
+    const closeDrawer = document.getElementById("closeDrawer");
+    const sideDrawer = document.getElementById("sideDrawer");
+    const drawerBackdrop = document.getElementById("drawerBackdrop");
+
+    function setDrawer(open) {
+      if (!sideDrawer || !drawerBackdrop) return;
+      sideDrawer.classList.toggle("open", open);
+      drawerBackdrop.classList.toggle("open", open);
+    }
+
+    if (openDrawer) openDrawer.addEventListener("click", () => setDrawer(true));
+    if (closeDrawer) closeDrawer.addEventListener("click", () => setDrawer(false));
+    if (drawerBackdrop) drawerBackdrop.addEventListener("click", () => setDrawer(false));
+
+    const loginMenuBtn = document.getElementById("loginMenuBtn");
+    const loginDropdown = document.getElementById("loginDropdown");
+    if (loginMenuBtn && loginDropdown) {
+      loginMenuBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        loginDropdown.classList.toggle("open");
+      });
+      document.addEventListener("click", () => {
+        loginDropdown.classList.remove("open");
       });
     }
   </script>
