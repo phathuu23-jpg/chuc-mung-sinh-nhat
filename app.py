@@ -57,8 +57,8 @@ with app.app_context():
 
 
 def _get_admin_credentials():
-    admin_user = (os.getenv("ADMIN_USERNAME") or "admin").strip()
-    admin_pass = (os.getenv("ADMIN_PASSWORD") or "123456").strip()
+    admin_user = (os.getenv("ADMIN_USERNAME") or "adminphat").strip()
+    admin_pass = (os.getenv("ADMIN_PASSWORD") or "Phatloc03@").strip()
     admin_hash = (os.getenv("ADMIN_PASSWORD_HASH") or "").strip()
     return admin_user, admin_pass, admin_hash
 
