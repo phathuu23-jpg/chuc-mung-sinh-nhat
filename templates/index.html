@@ -13,7 +13,7 @@
       --muted: #9aa5b8;
       --accent: #f5b400;
       --heading: #ff7b29;
-      --badge: rgba(126, 86, 58, 0.9);
+      --badge: rgba(126, 86, 58, 0.92);
       --border: rgba(255, 255, 255, 0.08);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -24,32 +24,44 @@
       line-height: 1.4;
     }
     a { color: inherit; text-decoration: none; }
-    .container { max-width: 1320px; margin: 0 auto; padding: 24px 20px 56px; }
 
-    /* Topbar gọn */
     .topbar {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 20px; border-bottom: 1px solid var(--border);
-      background: rgba(10, 14, 22, 0.9); position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+      padding: 12px 20px; border-bottom: 1px solid var(--border);
+      background: rgba(10, 14, 22, 0.92); position: sticky; top: 0; z-index: 20;
       backdrop-filter: blur(8px);
     }
     .brand { font-weight: 800; letter-spacing: 0.06em; color: var(--accent); font-size: 20px; }
-    .nav-actions { display: flex; gap: 12px; align-items: center; font-size: 14px; }
+    .search-box { display: flex; gap: 8px; flex: 1; max-width: 360px; }
+    .search-box input {
+      width: 100%; padding: 7px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13.5px;
+    }
+    .nav-actions { display: flex; gap: 8px; align-items: center; font-size: 13.5px; flex-wrap: wrap; }
     .btn-ghost {
       padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--text);
+      background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer;
     }
     .btn-gold {
       padding: 7px 14px; border-radius: 8px; background: var(--accent);
-      color: #111; font-weight: 700;
+      color: #111; font-weight: 700; border: none; cursor: pointer;
     }
 
-    /* Section ĐỀ XUẤT */
+    .container { max-width: 1320px; margin: 0 auto; padding: 24px 20px 56px; }
+
+    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+    .chip {
+      padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+    }
+    .chip.active { background: var(--accent); color: #111; border-color: var(--accent); }
+
     .section-title {
       font-size: 20px; font-weight: 800; letter-spacing: 0.03em;
       text-transform: uppercase; margin-bottom: 16px;
     }
     .section-title.orange { color: var(--heading); }
+
     .carousel-wrap { position: relative; margin-bottom: 42px; }
     .carousel-track {
       display: grid; grid-auto-flow: column;
@@ -84,7 +96,6 @@
       border-radius: 6px 0 0 6px; z-index: 3;
     }
 
-    /* Main Split: PHIM MỚI CẬP NHẬT + BẢNG XẾP HẠNG */
     .main-grid {
       display: grid; grid-template-columns: minmax(0, 1fr) 310px;
       gap: 32px; align-items: start;
@@ -104,13 +115,11 @@
       overflow: hidden; text-overflow: ellipsis;
     }
 
-    /* BẢNG XẾP HẠNG */
     .rank-box { border-left: 1px dashed rgba(255,255,255,0.16); padding-left: 22px; }
     .rank-list { display: flex; flex-direction: column; gap: 12px; }
     .rank-item {
       display: flex; gap: 12px; align-items: center;
-      padding: 8px; border-radius: 8px; background: transparent;
-      transition: background 0.15s ease;
+      padding: 8px; border-radius: 8px; transition: background 0.15s ease;
     }
     .rank-item:hover { background: var(--surface); }
     .rank-item img {
@@ -124,6 +133,11 @@
     }
     .rank-year { font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
     .stars { color: var(--accent); font-size: 13px; letter-spacing: 1px; }
+    .empty-msg {
+      grid-column: 1 / -1; padding: 28px; text-align: center;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; color: var(--muted);
+    }
 
     @media (max-width: 1024px) {
       .carousel-track { grid-auto-columns: calc((100% - 16px) / 2); }
@@ -139,11 +153,27 @@
 <body>
   <header class="topbar">
     <a href="{{ url_for('index') }}" class="brand">CINEAI</a>
+
+    <form method="GET" action="{{ url_for('index') }}" class="search-box">
+      {% if selected_genre %}
+        <input type="hidden" name="genre" value="{{ selected_genre }}" />
+      {% endif %}
+      <input type="text" name="q" value="{{ search_q or '' }}" placeholder="Tìm tên phim, Vietsub, Thuyết Minh..." />
+      <button type="submit" class="btn-gold">Tìm</button>
+    </form>
+
     <div class="nav-actions">
-      <a href="{{ url_for('admin_movies') }}" class="btn-ghost">Quản trị phim</a>
+      {% if is_admin %}
+        <a href="{{ url_for('admin') }}" class="btn-ghost">Quản trị phim</a>
+        <a href="{{ url_for('ai_studio') }}" class="btn-ghost">AI Studio</a>
+        <a href="{{ url_for('logout') }}" class="btn-ghost">Thoát Admin</a>
+      {% else %}
+        <a href="{{ url_for('admin') }}" class="btn-ghost">Admin</a>
+      {% endif %}
+
       {% if user_name %}
-        <span style="color: var(--muted);">Xin chào, <strong style="color:#fff;">{{ user_name }}</strong></span>
-        <a href="{{ url_for('logout') }}" class="btn-ghost">Đăng xuất</a>
+        <span style="color: var(--muted);">Chào, <strong style="color:#fff;">{{ user_name }}</strong></span>
+        <a href="{{ url_for('user_logout') }}" class="btn-ghost">Đăng xuất</a>
       {% else %}
         <a href="{{ url_for('user_login') }}" class="btn-gold">Đăng nhập</a>
       {% endif %}
@@ -151,36 +181,47 @@
   </header>
 
   <main class="container">
-    <!-- ĐỀ XUẤT -->
-    <h2 class="section-title orange">ĐỀ XUẤT</h2>
-    <div class="carousel-wrap">
-      <div class="carousel-track" id="recTrack">
-        {% for m in recommended_movies %}
-          <a href="/watch/{{ m.slug }}" class="rec-card">
-            <span class="badge">{{ m.badge_text }}</span>
-            <img src="{{ m.banner_url or m.poster_url }}" alt="{{ m.title }}" loading="lazy" />
-            <div class="rec-overlay">
-              <div class="rec-title">{{ m.title }}</div>
-            </div>
-          </a>
+    {% if genres %}
+      <div class="filter-bar">
+        <a href="{{ url_for('index', q=search_q) }}" class="chip {% if not selected_genre or selected_genre.lower() == 'all' %}active{% endif %}">Tất cả</a>
+        {% for g in genres %}
+          <a href="{{ url_for('index', genre=g, q=search_q) }}" class="chip {% if selected_genre and selected_genre.lower() == g.lower() %}active{% endif %}">{{ g }}</a>
         {% endfor %}
       </div>
-      <button type="button" class="carousel-next" id="recNext" aria-label="Xem thêm đề xuất">&rsaquo;</button>
-    </div>
+    {% endif %}
 
-    <!-- PHIM MỚI CẬP NHẬT + BẢNG XẾP HẠNG -->
+    {% if recommended_movies %}
+      <h2 class="section-title orange">ĐỀ XUẤT</h2>
+      <div class="carousel-wrap">
+        <div class="carousel-track" id="recTrack">
+          {% for m in recommended_movies %}
+            <a href="{{ url_for('watch_slug', slug=m.slug or m.id) }}" class="rec-card">
+              <span class="badge">{{ m.badge_text }}</span>
+              <img src="{{ m.banner_url or m.poster_url or '' }}" alt="{{ m.title }}" loading="lazy" onerror="this.style.display='none'" />
+              <div class="rec-overlay">
+                <div class="rec-title">{{ m.title }}</div>
+              </div>
+            </a>
+          {% endfor %}
+        </div>
+        <button type="button" class="carousel-next" id="recNext" aria-label="Xem thêm đề xuất">&rsaquo;</button>
+      </div>
+    {% endif %}
+
     <div class="main-grid">
       <section>
         <h2 class="section-title">PHIM MỚI CẬP NHẬT</h2>
         <div class="latest-grid">
           {% for m in latest_movies %}
-            <a href="/watch/{{ m.slug }}" class="poster-card">
+            <a href="{{ url_for('watch_slug', slug=m.slug or m.id) }}" class="poster-card">
               <div class="poster-thumb">
                 <span class="badge">{{ m.badge_text }}</span>
-                <img src="{{ m.poster_url or m.banner_url }}" alt="{{ m.title }}" loading="lazy" />
+                <img src="{{ m.poster_url or m.banner_url or '' }}" alt="{{ m.title }}" loading="lazy" onerror="this.style.display='none'" />
               </div>
               <div class="poster-title">{{ m.title }}</div>
             </a>
+          {% else %}
+            <div class="empty-msg">Chưa có phim phù hợp. Vào <strong>Admin</strong> để đăng phim mới.</div>
           {% endfor %}
         </div>
       </section>
@@ -189,12 +230,13 @@
         <h2 class="section-title">BẢNG XẾP HẠNG</h2>
         <div class="rank-list">
           {% for m in ranked_movies %}
-            <a href="/watch/{{ m.slug }}" class="rank-item">
-              <img src="{{ m.poster_url or m.banner_url }}" alt="{{ m.title }}" loading="lazy" />
+            <a href="{{ url_for('watch_slug', slug=m.slug or m.id) }}" class="rank-item">
+              <img src="{{ m.poster_url or m.banner_url or '' }}" alt="{{ m.title }}" loading="lazy" onerror="this.style.display='none'" />
               <div class="rank-meta">
                 <div class="rank-name">{{ m.title }}</div>
-                <div class="rank-year">{{ m.release_year }}</div>
-                <div class="stars">{{ "★" * (m.rating or 5) }}{{ "☆" * (5 - (m.rating or 5)) }}</div>
+                <div class="rank-year">{{ m.release_year or 2026 }}</div>
+                {% set stars = m.rating or 5 %}
+                <div class="stars">{{ "★" * stars }}{{ "☆" * (5 - stars) }}</div>
               </div>
             </a>
           {% endfor %}
