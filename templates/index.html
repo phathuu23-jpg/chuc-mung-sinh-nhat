@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CINEAI - Kho Phim</title>
+  <title>CINEAI - Kho Phim &amp; Video Trực Tuyến</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -13,24 +13,38 @@
       color: #f4f4f5;
       min-height: 100vh;
     }
+
+    /* Thanh trên cùng */
     .topbar {
       position: sticky;
       top: 0;
-      z-index: 50;
+      z-index: 60;
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 12px 20px;
-      background: rgba(15, 15, 19, 0.88);
+      padding: 12px 16px;
+      background: rgba(15, 15, 19, 0.92);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: none;
     }
-    .topbar::-webkit-scrollbar { display: none; }
-    .topbar .brand {
+    .menu-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: #ffffff;
+      font-size: 1.25rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .menu-btn:hover { background: rgba(255, 255, 255, 0.14); }
+
+    .brand {
       margin-right: auto;
       font-size: 1.15rem;
       font-weight: 800;
@@ -42,249 +56,456 @@
     .nav-pill {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      padding: 7px 14px;
+      padding: 7px 13px;
       border-radius: 999px;
-      font-size: 0.875rem;
-      font-weight: 500;
+      font-size: 0.85rem;
       text-decoration: none;
-      white-space: nowrap;
-      color: #d4d4d8;
+      color: #e4e4e7;
       background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-    }
-    .nav-pill:hover {
-      color: #ffffff;
-      background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(255, 255, 255, 0.18);
-    }
-    .nav-user {
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 0.8125rem;
-      font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.09);
       white-space: nowrap;
-      color: #fde68a;
-      background: rgba(251, 191, 36, 0.12);
-      border: 1px solid rgba(251, 191, 36, 0.28);
     }
-    .btn-upload {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 16px;
-      border-radius: 999px;
-      font-size: 0.875rem;
-      font-weight: 600;
-      text-decoration: none;
-      white-space: nowrap;
+    .nav-pill:hover { color: #ffffff; background: rgba(255, 255, 255, 0.14); }
+    .nav-pill.active {
+      background: #fbbf24;
       color: #18181b;
-      background: linear-gradient(135deg, #fbbf24, #f59e0b);
-      box-shadow: 0 4px 14px rgba(245, 158, 11, 0.25);
-      will-change: transform;
-      transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+      font-weight: 700;
+      border-color: transparent;
     }
-    .btn-upload:hover {
-      filter: brightness(1.06);
-      transform: translateY(-1px);
-      box-shadow: 0 6px 18px rgba(245, 158, 11, 0.35);
+
+    /* Menu 3 gạch (Drawer Sidebar) */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 80;
+      display: none;
     }
+    .drawer-backdrop.open { display: block; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 290px;
+      max-width: 84vw;
+      background: #121216;
+      border-right: 1px solid rgba(255, 255, 255, 0.1);
+      z-index: 90;
+      padding: 18px 16px 32px;
+      overflow-y: auto;
+      transform: translateX(-100%);
+      transition: transform 0.22s ease;
+    }
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 14px;
+    }
+    .drawer-title {
+      font-weight: 800;
+      color: #fbbf24;
+      letter-spacing: 0.05em;
+    }
+    .close-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      width: 32px;
+      height: 32px;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .drawer-group-label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #a1a1aa;
+      margin: 14px 0 8px;
+      font-weight: 700;
+    }
+    .drawer-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 10px;
+      color: #e4e4e7;
+      text-decoration: none;
+      font-size: 0.92rem;
+      margin-bottom: 4px;
+      background: transparent;
+    }
+    .drawer-link:hover, .drawer-link.active {
+      background: rgba(251, 191, 36, 0.14);
+      color: #fbbf24;
+      font-weight: 600;
+    }
+
+    /* Nội dung chính */
     .container {
       max-width: 1200px;
       margin: 0 auto;
-      padding: 28px 20px 60px;
+      padding: 18px 14px 56px;
     }
-    .page-header {
+
+    .toolbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       margin-bottom: 18px;
     }
-    .page-title {
+    .section-heading {
       margin: 0;
-      font-size: 1.6rem;
-      font-weight: 800;
+      font-size: 1.15rem;
+      font-weight: 700;
       color: #ffffff;
     }
-    .search-bar {
+    .search-form {
       display: flex;
       gap: 8px;
-      margin-bottom: 24px;
+      width: 100%;
+      max-width: 360px;
     }
     .search-input {
       flex: 1;
-      padding: 11px 14px;
+      padding: 8px 12px;
       border-radius: 10px;
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: #141418;
       color: #ffffff;
-      font-size: 0.95rem;
-    }
-    .search-input:focus {
-      outline: none;
-      border-color: #fbbf24;
+      font-size: 0.9rem;
     }
     .search-btn {
-      padding: 11px 18px;
+      padding: 8px 14px;
       border-radius: 10px;
       border: 0;
       background: #fbbf24;
       color: #18181b;
       font-weight: 700;
       cursor: pointer;
-      white-space: nowrap;
     }
-    .search-reset {
+
+    /* Thanh thể loại nhanh */
+    .genre-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 18px;
+      scrollbar-width: thin;
+    }
+    .chip {
       display: inline-flex;
       align-items: center;
-      padding: 11px 14px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.08);
-      color: #e4e4e7;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
       text-decoration: none;
-      font-size: 0.88rem;
+      color: #d4d4d8;
+      background: #141418;
+      border: 1px solid rgba(255, 255, 255, 0.09);
       white-space: nowrap;
     }
+    .chip.active {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #2563eb;
+      font-weight: 600;
+    }
+
+    /* Lưới phim: Desktop nhiều cột, Mobile LUÔN 2 cột ngang */
     .movie-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-      gap: 20px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
     }
+
+    @media (max-width: 900px) {
+      .movie-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .movie-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .nav-pill.hide-sm {
+        display: none;
+      }
+    }
+
     .movie-card {
       background: #141418;
       border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
+      border-radius: 12px;
       overflow: hidden;
-      text-decoration: none;
-      color: inherit;
       display: flex;
       flex-direction: column;
-      transition: transform 0.2s ease, border-color 0.2s ease;
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.15s ease, border-color 0.15s ease;
     }
     .movie-card:hover {
-      transform: translateY(-3px);
+      transform: translateY(-2px);
       border-color: rgba(251, 191, 36, 0.45);
     }
-    .poster-wrap {
-      aspect-ratio: 16 / 9;
-      background: #1f1f26;
+
+    .poster-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: #1d1d24;
       overflow: hidden;
     }
-    .poster-wrap img {
+    .poster-box img {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
     }
-    .movie-body {
-      padding: 14px;
+    .poster-fallback {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      text-align: center;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #fbbf24;
+      background: linear-gradient(135deg, #18181f, #272733);
+    }
+    .hot-badge {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      background: rgba(220, 38, 38, 0.92);
+      color: #ffffff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .card-body {
+      padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 5px;
       flex: 1;
-    }
-    .genre-badge {
-      align-self: flex-start;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: #fbbf24;
-      background: rgba(251, 191, 36, 0.14);
-      border: 1px solid rgba(251, 191, 36, 0.28);
     }
     .movie-title {
       margin: 0;
-      font-size: 1rem;
+      font-size: 0.92rem;
       font-weight: 700;
+      line-height: 1.3;
       color: #ffffff;
-    }
-    .movie-desc {
-      margin: 0;
-      font-size: 0.86rem;
-      line-height: 1.5;
-      color: #a1a1aa;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
+    @media (max-width: 640px) {
+      .card-body { padding: 8px; }
+      .movie-title { font-size: 0.84rem; }
+    }
+
+    .meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: #a1a1aa;
+      margin-top: auto;
+    }
+    .genre-tag {
+      color: #fbbf24;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .empty-box {
+      background: #141418;
+      border: 1px dashed rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
       padding: 36px 20px;
       text-align: center;
-      background: #141418;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
       color: #a1a1aa;
     }
   </style>
 </head>
 <body>
-  <nav class="topbar">
+  <header class="topbar">
+    <button type="button" class="menu-btn" id="openMenuBtn" aria-label="Mở menu danh mục">&#9776;</button>
     <a href="{{ url_for('index') }}" class="brand">CINEAI</a>
-    <a href="{{ url_for('index') }}" class="nav-pill">Kho phim</a>
-    {% if is_admin %}
-      <a href="{{ url_for('admin_panel') }}" class="nav-pill">Đăng phim &amp; Quản trị</a>
-    {% endif %}
-    {% if is_logged_in %}
-      <span class="nav-user">{{ session.get('username') or ('Admin' if is_admin else 'Thành viên') }}</span>
-      <a href="{{ url_for('logout') }}" class="nav-pill">Đăng xuất</a>
-    {% else %}
-      <a href="{{ url_for('login') }}" class="nav-pill">Đăng nhập</a>
-    {% endif %}
-  </nav>
+    <a href="{{ url_for('index', section='hot') }}" class="nav-pill hide-sm {% if section == 'hot' %}active{% endif %}">Phim Hot</a>
+    <a href="{{ url_for('ai_studio') }}" class="nav-pill hide-sm">AI Studio</a>
+    <a href="{{ url_for('admin') }}" class="nav-pill">Quản trị</a>
+  </header>
 
-  <main class="container">
-    <div class="page-header">
-      <h1 class="page-title">Danh sách phim</h1>
-      {% if is_admin %}
-        <a href="{{ url_for('admin_panel') }}" class="btn-upload">+ Đăng video mới</a>
-      {% endif %}
+  <!-- Menu 3 gạch -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="navDrawer" aria-label="Danh mục phim và thể loại">
+    <div class="drawer-head">
+      <span class="drawer-title">DANH MỤC CINEAI</span>
+      <button type="button" class="close-btn" id="closeMenuBtn" aria-label="Đóng menu">&times;</button>
     </div>
 
-    <form method="GET" action="{{ url_for('index') }}" class="search-bar">
-      <input
-        type="search"
-        name="q"
-        value="{{ q or '' }}"
-        placeholder="Tìm theo tên phim, thể loại hoặc mô tả..."
-        class="search-input"
-      />
-      <button type="submit" class="search-btn">Tìm kiếm</button>
-      {% if q %}
-        <a href="{{ url_for('index') }}" class="search-reset">Xóa lọc</a>
-      {% endif %}
-    </form>
+    <div class="drawer-group-label">Khám phá</div>
+    <a href="{{ url_for('index') }}" class="drawer-link {% if section == 'all' and not selected_genre %}active{% endif %}">
+      <span>Tất cả phim</span>
+      <span>&#8250;</span>
+    </a>
+    <a href="{{ url_for('index', section='hot') }}" class="drawer-link {% if section == 'hot' %}active{% endif %}">
+      <span>Phim đang Hot</span>
+      <span>&#128293;</span>
+    </a>
+    <a href="{{ url_for('index', section='new') }}" class="drawer-link {% if section == 'new' %}active{% endif %}">
+      <span>Mới cập nhật</span>
+      <span>&#10024;</span>
+    </a>
+
+    <div class="drawer-group-label">Thể loại phim</div>
+    {% if genres %}
+      {% for g in genres %}
+        <a
+          href="{{ url_for('index', genre=g) }}"
+          class="drawer-link {% if selected_genre|lower == g|lower %}active{% endif %}"
+        >
+          <span>{{ g }}</span>
+          <span>&#8250;</span>
+        </a>
+      {% endfor %}
+    {% else %}
+      <div class="drawer-link" style="color:#71717a;">Chưa có thể loại riêng</div>
+    {% endif %}
+
+    <div class="drawer-group-label">Tiện ích</div>
+    <a href="{{ url_for('ai_studio') }}" class="drawer-link">
+      <span>AI Studio</span>
+      <span>&#8250;</span>
+    </a>
+    <a href="{{ url_for('admin') }}" class="drawer-link">
+      <span>Trang quản trị</span>
+      <span>&#8250;</span>
+    </a>
+  </aside>
+
+  <main class="container">
+    <div class="toolbar">
+      <h1 class="section-heading">
+        {% if section == 'hot' %}
+          Phim đang Hot
+        {% elif section == 'new' %}
+          Phim mới cập nhật
+        {% elif selected_genre %}
+          Thể loại: {{ selected_genre }}
+        {% elif search_q %}
+          Kết quả tìm kiếm: "{{ search_q }}"
+        {% else %}
+          Kho phim nổi bật
+        {% endif %}
+        ({{ movies|length }})
+      </h1>
+
+      <form class="search-form" method="GET" action="{{ url_for('index') }}">
+        {% if selected_genre %}
+          <input type="hidden" name="genre" value="{{ selected_genre }}" />
+        {% endif %}
+        <input
+          type="text"
+          name="q"
+          class="search-input"
+          value="{{ search_q }}"
+          placeholder="Tìm tên phim, thể loại..."
+        />
+        <button type="submit" class="search-btn">Tìm</button>
+      </form>
+    </div>
+
+    <div class="genre-bar">
+      <a href="{{ url_for('index') }}" class="chip {% if not selected_genre and section == 'all' %}active{% endif %}">Tất cả</a>
+      <a href="{{ url_for('index', section='hot') }}" class="chip {% if section == 'hot' %}active{% endif %}">Đang Hot</a>
+      {% for g in genres %}
+        <a
+          href="{{ url_for('index', genre=g) }}"
+          class="chip {% if selected_genre|lower == g|lower %}active{% endif %}"
+        >{{ g }}</a>
+      {% endfor %}
+    </div>
 
     {% if movies %}
-      <section class="movie-grid">
+      <div class="movie-grid">
         {% for movie in movies %}
+          {% set yt_id = extract_youtube_id(movie.video_url) %}
           <a href="{{ url_for('watch', movie_id=movie.id) }}" class="movie-card">
-            <div class="poster-wrap">
-              <img src="{{ movie.poster_url }}" alt="{{ movie.title }}" loading="lazy" />
-            </div>
-            <div class="movie-body">
-              {% if movie.genre %}
-                <span class="genre-badge">{{ movie.genre }}</span>
+            <div class="poster-box">
+              {% if movie.poster_url %}
+                <img src="{{ movie.poster_url }}" alt="{{ movie.title }}" loading="lazy" />
+              {% elif yt_id %}
+                <img src="https://img.youtube.com/vi/{{ yt_id }}/hqdefault.jpg" alt="{{ movie.title }}" loading="lazy" />
+              {% else %}
+                <div class="poster-fallback">{{ movie.title }}</div>
               {% endif %}
+
+              {% if (movie.views or 0) >= 5 or loop.index <= 2 and section == 'hot' %}
+                <span class="hot-badge">HOT</span>
+              {% endif %}
+            </div>
+
+            <div class="card-body">
               <h2 class="movie-title">{{ movie.title }}</h2>
-              <p class="movie-desc">{{ movie.description or 'Chưa có mô tả cho video này.' }}</p>
+              <div class="meta-row">
+                <span class="genre-tag">{{ movie.genre or 'Tổng hợp' }}</span>
+                <span>{{ movie.views or 0 }} lượt xem</span>
+              </div>
             </div>
           </a>
         {% endfor %}
-      </section>
+      </div>
     {% else %}
       <div class="empty-box">
-        {% if q %}
-          Không tìm thấy phim nào khớp với từ khóa "<strong>{{ q }}</strong>".
-        {% else %}
-          Chưa có phim nào trong kho.
-        {% endif %}
+        Chưa có phim phù hợp với bộ lọc hiện tại.
       </div>
     {% endif %}
   </main>
+
+  <script>
+    (function () {
+      const openBtn = document.getElementById("openMenuBtn");
+      const closeBtn = document.getElementById("closeMenuBtn");
+      const drawer = document.getElementById("navDrawer");
+      const backdrop = document.getElementById("drawerBackdrop");
+
+      function openDrawer() {
+        drawer.classList.add("open");
+        backdrop.classList.add("open");
+      }
+      function closeDrawer() {
+        drawer.classList.remove("open");
+        backdrop.classList.remove("open");
+      }
+
+      if (openBtn) openBtn.addEventListener("click", openDrawer);
+      if (closeBtn) closeBtn.addEventListener("click", closeDrawer);
+      if (backdrop) backdrop.addEventListener("click", closeDrawer);
+    })();
+  </script>
 </body>
 </html>
