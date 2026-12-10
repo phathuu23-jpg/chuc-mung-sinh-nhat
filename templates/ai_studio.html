@@ -12,6 +12,8 @@
       background-color: #09090b;
       color: #f4f4f5;
       min-height: 100vh;
+      display: flex;
+      flex-direction: column;
     }
 
     /* Thanh điều hướng đồng bộ */
@@ -148,18 +150,20 @@
       font-weight: 600;
     }
 
-    /* Nội dung AI Studio */
+    /* Nội dung chính */
     .container {
+      flex: 1;
+      width: 100%;
       max-width: 1120px;
       margin: 0 auto;
-      padding: 18px 14px 56px;
+      padding: 18px 14px 44px;
     }
     .hero-card {
       background: #141418;
       border: 1px solid rgba(255, 255, 255, 0.09);
       border-radius: 14px;
       padding: 18px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
     .hero-title {
       margin: 0 0 8px;
@@ -173,6 +177,12 @@
       line-height: 1.5;
       color: #d4d4d8;
     }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
     .action-btn {
       display: inline-flex;
       align-items: center;
@@ -184,13 +194,59 @@
       font-size: 0.9rem;
       text-decoration: none;
     }
+    .secondary-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 9px 14px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #e4e4e7;
+      font-size: 0.88rem;
+      text-decoration: none;
+    }
 
-    .section-heading {
+    /* Thanh tiêu đề + ô tìm kiếm nhanh */
+    .section-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
       margin: 0 0 14px;
+    }
+    .section-heading {
+      margin: 0;
       font-size: 1.08rem;
       font-weight: 700;
       color: #ffffff;
     }
+    .quick-search-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      max-width: 340px;
+    }
+    .quick-search-input {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #141418;
+      color: #ffffff;
+      font-size: 0.88rem;
+    }
+    .clear-btn {
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: #d4d4d8;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .clear-btn:hover { background: rgba(255, 255, 255, 0.14); }
 
     /* Lưới phim: Mobile LUÔN 2 cột ngang */
     .movie-grid {
@@ -221,22 +277,28 @@
       display: flex;
       flex-direction: column;
     }
+    .movie-card.hidden-by-filter { display: none; }
     .movie-card:hover { border-color: rgba(251, 191, 36, 0.45); }
+
     .poster-box {
+      position: relative;
       width: 100%;
       aspect-ratio: 16 / 10;
-      background: #1d1d24;
+      background: linear-gradient(135deg, #18181f, #272733);
       overflow: hidden;
     }
     .poster-box img {
+      position: relative;
+      z-index: 2;
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
     }
     .poster-fallback {
-      width: 100%;
-      height: 100%;
+      position: absolute;
+      inset: 0;
+      z-index: 1;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -259,6 +321,46 @@
       overflow: hidden;
     }
     .movie-meta { font-size: 0.74rem; color: #a1a1aa; }
+
+    .no-match {
+      display: none;
+      background: #141418;
+      border: 1px dashed rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 24px 16px;
+      text-align: center;
+      color: #a1a1aa;
+      margin-top: 12px;
+    }
+    .no-match.show { display: block; }
+
+    /* Chân trang gọn gàng */
+    .site-footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: #0f0f13;
+      padding: 18px 16px;
+      color: #a1a1aa;
+      font-size: 0.84rem;
+    }
+    .footer-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .footer-links a {
+      color: #d4d4d8;
+      text-decoration: none;
+    }
+    .footer-links a:hover { color: #fbbf24; }
   </style>
 </head>
 <body>
@@ -297,24 +399,55 @@
     <section class="hero-card">
       <h1 class="hero-title">CINEAI Studio</h1>
       <p class="hero-desc">
-        Khám phá các clip, phim ngắn và phim nổi bật trong kho. Để tạo video AI từ prompt hoặc lấy video từ Hugging Face Hub, hãy mở trang quản trị.
+        Xem nhanh các video nổi bật và clip AI trong kho. Bạn có thể lọc nhanh ngay bên dưới hoặc mở trang quản trị để tạo video AI và nhập phim mới.
       </p>
-      <a href="{{ url_for('admin') }}" class="action-btn">Mở bảng điều khiển Quản trị</a>
+      <div class="hero-actions">
+        <a href="{{ url_for('admin') }}" class="action-btn">Tạo video AI &amp; Quản lý</a>
+        <a href="{{ url_for('index') }}" class="secondary-link">Về toàn bộ kho phim</a>
+      </div>
     </section>
 
     <section>
-      <h2 class="section-heading">Phim đang Hot &amp; nổi bật</h2>
-      <div class="movie-grid">
-        {% for movie in (hot_movies or movies) %}
+      <div class="section-bar">
+        <h2 class="section-heading">Phim đang Hot &amp; nổi bật</h2>
+        <div class="quick-search-wrap">
+          <input
+            type="search"
+            id="quickSearchInput"
+            class="quick-search-input"
+            placeholder="Tìm nhanh tên phim hoặc thể loại..."
+            aria-label="Tìm nhanh phim trên trang AI Studio"
+          />
+          <button type="button" id="clearSearchBtn" class="clear-btn">Xóa</button>
+        </div>
+      </div>
+
+      {% set items = hot_movies or movies %}
+      <div class="movie-grid" id="studioMovieGrid">
+        {% for movie in items %}
           {% set yt_id = extract_youtube_id(movie.video_url) %}
-          <a href="{{ url_for('watch', movie_id=movie.id) }}" class="movie-card">
+          <a
+            href="{{ url_for('watch', movie_id=movie.id) }}"
+            class="movie-card"
+            data-title="{{ (movie.title or '')|lower }}"
+            data-genre="{{ (movie.genre or 'Tổng hợp')|lower }}"
+          >
             <div class="poster-box">
+              <div class="poster-fallback">{{ movie.title }}</div>
               {% if movie.poster_url %}
-                <img src="{{ movie.poster_url }}" alt="{{ movie.title }}" loading="lazy" />
+                <img
+                  src="{{ movie.poster_url }}"
+                  alt="{{ movie.title }}"
+                  loading="lazy"
+                  onerror="this.style.display='none';"
+                />
               {% elif yt_id %}
-                <img src="https://img.youtube.com/vi/{{ yt_id }}/hqdefault.jpg" alt="{{ movie.title }}" loading="lazy" />
-              {% else %}
-                <div class="poster-fallback">{{ movie.title }}</div>
+                <img
+                  src="https://img.youtube.com/vi/{{ yt_id }}/hqdefault.jpg"
+                  alt="{{ movie.title }}"
+                  loading="lazy"
+                  onerror="this.style.display='none';"
+                />
               {% endif %}
             </div>
             <div class="card-body">
@@ -324,8 +457,24 @@
           </a>
         {% endfor %}
       </div>
+
+      <div class="no-match" id="noMatchBox">
+        Không tìm thấy video phù hợp với từ khóa hiện tại.
+      </div>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div><strong>CINEAI</strong> · Nền tảng xem phim &amp; video trực tuyến</div>
+      <div class="footer-links">
+        <a href="{{ url_for('index') }}">Trang chủ</a>
+        <a href="{{ url_for('index', section='hot') }}">Phim Hot</a>
+        <a href="{{ url_for('ai_studio') }}">AI Studio</a>
+        <a href="{{ url_for('admin') }}">Quản trị</a>
+      </div>
+    </div>
+  </footer>
 
   <script>
     (function () {
@@ -334,18 +483,51 @@
       const drawer = document.getElementById("navDrawer");
       const backdrop = document.getElementById("drawerBackdrop");
 
-      if (openBtn) openBtn.addEventListener("click", () => {
+      function openDrawer() {
         drawer.classList.add("open");
         backdrop.classList.add("open");
-      });
-      if (closeBtn) closeBtn.addEventListener("click", () => {
+      }
+      function closeDrawer() {
         drawer.classList.remove("open");
         backdrop.classList.remove("open");
-      });
-      if (backdrop) backdrop.addEventListener("click", () => {
-        drawer.classList.remove("open");
-        backdrop.classList.remove("open");
-      });
+      }
+
+      if (openBtn) openBtn.addEventListener("click", openDrawer);
+      if (closeBtn) closeBtn.addEventListener("click", closeDrawer);
+      if (backdrop) backdrop.addEventListener("click", closeDrawer);
+
+      const searchInput = document.getElementById("quickSearchInput");
+      const clearBtn = document.getElementById("clearSearchBtn");
+      const cards = Array.from(document.querySelectorAll("#studioMovieGrid .movie-card"));
+      const noMatchBox = document.getElementById("noMatchBox");
+
+      function applyFilter() {
+        const kw = (searchInput ? searchInput.value : "").trim().toLowerCase();
+        let visibleCount = 0;
+
+        cards.forEach((card) => {
+          const title = card.getAttribute("data-title") || "";
+          const genre = card.getAttribute("data-genre") || "";
+          const matched = !kw || title.includes(kw) || genre.includes(kw);
+          card.classList.toggle("hidden-by-filter", !matched);
+          if (matched) visibleCount += 1;
+        });
+
+        if (noMatchBox) {
+          noMatchBox.classList.toggle("show", cards.length > 0 && visibleCount === 0);
+        }
+      }
+
+      if (searchInput) searchInput.addEventListener("input", applyFilter);
+      if (clearBtn) {
+        clearBtn.addEventListener("click", () => {
+          if (searchInput) {
+            searchInput.value = "";
+            searchInput.focus();
+          }
+          applyFilter();
+        });
+      }
     })();
   </script>
 </body>
