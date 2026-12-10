@@ -206,7 +206,7 @@
       text-decoration: none;
     }
 
-    /* Thanh tiêu đề + ô tìm kiếm nhanh */
+    /* Thanh tiêu đề + bộ đếm + ô tìm kiếm nhanh */
     .section-bar {
       display: flex;
       flex-wrap: wrap;
@@ -215,11 +215,26 @@
       gap: 10px;
       margin: 0 0 14px;
     }
+    .heading-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 10px;
+    }
     .section-heading {
       margin: 0;
       font-size: 1.08rem;
       font-weight: 700;
       color: #ffffff;
+    }
+    .result-counter {
+      font-size: 0.82rem;
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.25);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 600;
     }
     .quick-search-wrap {
       display: flex;
@@ -236,6 +251,10 @@
       background: #141418;
       color: #ffffff;
       font-size: 0.88rem;
+    }
+    .quick-search-input:focus {
+      outline: none;
+      border-color: rgba(251, 191, 36, 0.6);
     }
     .clear-btn {
       padding: 8px 11px;
@@ -276,9 +295,14 @@
       color: inherit;
       display: flex;
       flex-direction: column;
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
     }
     .movie-card.hidden-by-filter { display: none; }
-    .movie-card:hover { border-color: rgba(251, 191, 36, 0.45); }
+    .movie-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(251, 191, 36, 0.55);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.45);
+    }
 
     .poster-box {
       position: relative;
@@ -294,6 +318,10 @@
       height: 100%;
       object-fit: cover;
       display: block;
+      transition: transform 0.32s ease;
+    }
+    .movie-card:hover .poster-box img {
+      transform: scale(1.06);
     }
     .poster-fallback {
       position: absolute;
@@ -308,6 +336,40 @@
       font-weight: 700;
       color: #fbbf24;
     }
+    /* Gradient đáy poster */
+    .poster-gradient {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      background: linear-gradient(
+        to top,
+        rgba(9, 9, 11, 0.88) 0%,
+        rgba(9, 9, 11, 0.22) 52%,
+        rgba(9, 9, 11, 0) 100%
+      );
+    }
+    .card-tag {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 4;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .card-tag.tag-ai {
+      background: rgba(251, 191, 36, 0.94);
+      color: #18181b;
+    }
+    .card-tag.tag-top {
+      background: rgba(220, 38, 38, 0.92);
+      color: #ffffff;
+    }
+
     .card-body { padding: 9px 10px; }
     .movie-title {
       margin: 0 0 4px;
@@ -407,9 +469,16 @@
       </div>
     </section>
 
+    {% set items = hot_movies or movies %}
     <section>
       <div class="section-bar">
-        <h2 class="section-heading">Phim đang Hot &amp; nổi bật</h2>
+        <div class="heading-group">
+          <h2 class="section-heading">Phim đang Hot &amp; nổi bật</h2>
+          <span class="result-counter" id="resultCounter">
+            Đang hiện {{ items|length }} / {{ items|length }} video
+          </span>
+        </div>
+
         <div class="quick-search-wrap">
           <input
             type="search"
@@ -422,10 +491,11 @@
         </div>
       </div>
 
-      {% set items = hot_movies or movies %}
       <div class="movie-grid" id="studioMovieGrid">
         {% for movie in items %}
           {% set yt_id = extract_youtube_id(movie.video_url) %}
+          {% set combined_text = ((movie.genre or '') ~ ' ' ~ (movie.title or '') ~ ' ' ~ (movie.description or ''))|lower %}
+          {% set is_ai = 'ai' in combined_text or 'hugging face' in combined_text %}
           <a
             href="{{ url_for('watch', movie_id=movie.id) }}"
             class="movie-card"
@@ -433,6 +503,12 @@
             data-genre="{{ (movie.genre or 'Tổng hợp')|lower }}"
           >
             <div class="poster-box">
+              {% if is_ai %}
+                <span class="card-tag tag-ai">AI</span>
+              {% elif loop.index <= 3 %}
+                <span class="card-tag tag-top">TOP</span>
+              {% endif %}
+
               <div class="poster-fallback">{{ movie.title }}</div>
               {% if movie.poster_url %}
                 <img
@@ -449,6 +525,7 @@
                   onerror="this.style.display='none';"
                 />
               {% endif %}
+              <div class="poster-gradient"></div>
             </div>
             <div class="card-body">
               <h3 class="movie-title">{{ movie.title }}</h3>
@@ -484,10 +561,12 @@
       const backdrop = document.getElementById("drawerBackdrop");
 
       function openDrawer() {
+        if (!drawer || !backdrop) return;
         drawer.classList.add("open");
         backdrop.classList.add("open");
       }
       function closeDrawer() {
+        if (!drawer || !backdrop) return;
         drawer.classList.remove("open");
         backdrop.classList.remove("open");
       }
@@ -496,10 +575,18 @@
       if (closeBtn) closeBtn.addEventListener("click", closeDrawer);
       if (backdrop) backdrop.addEventListener("click", closeDrawer);
 
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && drawer && drawer.classList.contains("open")) {
+          closeDrawer();
+        }
+      });
+
       const searchInput = document.getElementById("quickSearchInput");
       const clearBtn = document.getElementById("clearSearchBtn");
       const cards = Array.from(document.querySelectorAll("#studioMovieGrid .movie-card"));
       const noMatchBox = document.getElementById("noMatchBox");
+      const resultCounter = document.getElementById("resultCounter");
+      const totalCount = cards.length;
 
       function applyFilter() {
         const kw = (searchInput ? searchInput.value : "").trim().toLowerCase();
@@ -513,8 +600,11 @@
           if (matched) visibleCount += 1;
         });
 
+        if (resultCounter) {
+          resultCounter.textContent = `Đang hiện ${visibleCount} / ${totalCount} video`;
+        }
         if (noMatchBox) {
-          noMatchBox.classList.toggle("show", cards.length > 0 && visibleCount === 0);
+          noMatchBox.classList.toggle("show", totalCount > 0 && visibleCount === 0);
         }
       }
 
