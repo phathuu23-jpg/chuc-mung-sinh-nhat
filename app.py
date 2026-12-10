@@ -20,7 +20,13 @@ from ai_video import (
 from storage import db, init_storage, is_cloudinary_ready, upload_file_to_cloudinary
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "cineai-secret-key-2026")
+app.config["SECRET_KEY"] = (os.getenv("SECRET_KEY") or "cineai-secret-key-2026").strip()
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.getenv("FLASK_ENV", "").strip().lower() == "production"
+    or bool((os.getenv("RENDER") or "").strip())
+)
 
 database_url = (os.getenv("DATABASE_URL") or "sqlite:///cineai.db").strip()
 if database_url.startswith("postgres://"):
@@ -99,9 +105,10 @@ def _extract_youtube_id(url: str) -> str:
         return parsed.path.lstrip("/").split("/")[0]
     if "youtube.com" in host:
         if parsed.path == "/watch":
-            return request.args.get("v") or dict(
+            params = dict(
                 pair.split("=", 1) for pair in parsed.query.split("&") if "=" in pair
-            ).get("v", "")
+            )
+            return params.get("v", "")
         if parsed.path.startswith("/embed/") or parsed.path.startswith("/shorts/"):
             parts = [p for p in parsed.path.split("/") if p]
             if len(parts) >= 2:
@@ -131,7 +138,9 @@ def _build_home_context():
 
     filtered = list(all_movies)
     if selected_genre and selected_genre.lower() != "all":
-        filtered = [m for m in filtered if (m.genre or "").strip().lower() == selected_genre.lower()]
+        filtered = [
+            m for m in filtered if (m.genre or "").strip().lower() == selected_genre.lower()
+        ]
 
     if search_q:
         ql = search_q.lower()
@@ -164,7 +173,6 @@ def index():
     return render_template("index.html", **ctx)
 
 
-# AI Studio nằm trong khu vực quản trị: chỉ admin mới được xem
 @app.route("/ai-studio")
 def ai_studio():
     if not _is_admin():
@@ -194,7 +202,7 @@ def register():
     if request.method == "POST":
         username = (request.form.get("username") or "").strip().lower()
         display_name = (request.form.get("display_name") or "").strip() or username
-        password = (request.form.get("password") or "").strip()
+        password = request.form.get("password") or ""
 
         if len(username) < 3:
             error = "Tên đăng nhập phải có ít nhất 3 ký tự."
@@ -222,7 +230,7 @@ def user_login():
     error = None
     if request.method == "POST":
         username = (request.form.get("username") or "").strip().lower()
-        password = (request.form.get("password") or "").strip()
+        password = request.form.get("password") or ""
         user = User.query.filter_by(username=username).first()
         if user and check_password_hash(user.password_hash, password):
             session["user_id"] = user.id
@@ -246,24 +254,32 @@ def login():
         return redirect(url_for("admin"))
 
     error = None
+    submitted_user = ""
     if request.method == "POST":
         username = (request.form.get("username") or "").strip()
-        password = (request.form.get("password") or "").strip()
+        password = request.form.get("password") or ""
+        submitted_user = username
         admin_user, admin_pass, admin_hash = _get_admin_credentials()
 
         password_ok = False
         if admin_hash:
-            password_ok = check_password_hash(admin_hash, password)
+            try:
+                password_ok = check_password_hash(admin_hash, password)
+            except Exception:
+                password_ok = False
         else:
             password_ok = password == admin_pass
 
         if username == admin_user and password_ok:
+            session.clear()
+            session.permanent = True
             session["is_admin"] = True
             session["admin_user"] = username
             return redirect(url_for("admin"))
+
         error = "Tên đăng nhập hoặc mật khẩu quản trị không đúng."
 
-    return render_template("login.html", error=error)
+    return render_template("login.html", error=error, username=submitted_user)
 
 
 @app.route("/logout")
@@ -306,7 +322,9 @@ def admin():
                 if not title:
                     raise ValueError("Vui lòng nhập tên phim.")
                 if not _is_valid_media_url(video_url):
-                    raise ValueError("Vui lòng nhập link video hợp lệ (http/https) hoặc tải file video.")
+                    raise ValueError(
+                        "Vui lòng nhập link video hợp lệ (http/https) hoặc tải file video."
+                    )
                 if poster_url and not _is_valid_media_url(poster_url):
                     raise ValueError("Link ảnh poster không hợp lệ.")
 
@@ -362,7 +380,10 @@ def admin():
         elif action == "fetch_hf":
             try:
                 hf_items = list_videos_with_descriptions(hf_repo, limit=24)
-                success = f"Đã lấy {len(hf_items)} video từ dataset '{hf_repo}'. Chọn từng mục bên dưới để thêm nhanh vào kho."
+                success = (
+                    f"Đã lấy {len(hf_items)} video từ dataset '{hf_repo}'. "
+                    "Chọn từng mục bên dưới để thêm nhanh vào kho."
+                )
             except Exception as exc:
                 error = str(exc)
 
