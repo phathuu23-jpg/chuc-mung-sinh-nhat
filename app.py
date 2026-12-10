@@ -43,6 +43,15 @@ class Movie(db.Model):
     views = db.Column(db.Integer, nullable=False, default=0)
 
 
+class User(db.Model):
+    __tablename__ = "users"
+
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(80), unique=True, nullable=False)
+    display_name = db.Column(db.String(120), nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+
+
 with app.app_context():
     db.create_all()
 
@@ -54,8 +63,24 @@ def _get_admin_credentials():
     return admin_user, admin_pass, admin_hash
 
 
-def _is_logged_in() -> bool:
+def _is_admin() -> bool:
     return bool(session.get("is_admin"))
+
+
+def _current_user():
+    uid = session.get("user_id")
+    if not uid:
+        return None
+    return User.query.get(uid)
+
+
+@app.context_processor
+def inject_auth_context():
+    u = _current_user()
+    return {
+        "is_admin": _is_admin(),
+        "current_user": u,
+    }
 
 
 def _is_valid_media_url(url: str) -> bool:
@@ -94,7 +119,6 @@ def _build_home_context():
 
     all_movies = Movie.query.order_by(Movie.id.desc()).all()
 
-    # Tập hợp thể loại chuẩn hóa để hiển thị ở menu 3 gạch
     genre_set = []
     seen_genres = set()
     for m in all_movies:
@@ -103,7 +127,6 @@ def _build_home_context():
             seen_genres.add(g.lower())
             genre_set.append(g)
 
-    # Danh sách phim đang hot (ưu tiên lượt xem cao, sau đó tới phim mới)
     hot_movies = sorted(all_movies, key=lambda m: (m.views or 0, m.id), reverse=True)[:8]
 
     filtered = list(all_movies)
@@ -141,8 +164,11 @@ def index():
     return render_template("index.html", **ctx)
 
 
+# AI Studio nằm trong khu vực quản trị: chỉ admin mới được xem
 @app.route("/ai-studio")
 def ai_studio():
+    if not _is_admin():
+        return redirect(url_for("login"))
     ctx = _build_home_context()
     return render_template("ai_studio.html", **ctx)
 
@@ -162,9 +188,61 @@ def watch(movie_id: int):
     return render_template("watch.html", movie=movie, related_movies=related_movies)
 
 
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    error = None
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip().lower()
+        display_name = (request.form.get("display_name") or "").strip() or username
+        password = (request.form.get("password") or "").strip()
+
+        if len(username) < 3:
+            error = "Tên đăng nhập phải có ít nhất 3 ký tự."
+        elif len(password) < 6:
+            error = "Mật khẩu phải có ít nhất 6 ký tự."
+        elif User.query.filter_by(username=username).first():
+            error = "Tên đăng nhập này đã tồn tại."
+        else:
+            new_user = User(
+                username=username,
+                display_name=display_name,
+                password_hash=generate_password_hash(password),
+            )
+            db.session.add(new_user)
+            db.session.commit()
+            session["user_id"] = new_user.id
+            session["user_name"] = new_user.display_name
+            return redirect(url_for("index"))
+
+    return render_template("user_auth.html", mode="register", error=error)
+
+
+@app.route("/user-login", methods=["GET", "POST"])
+def user_login():
+    error = None
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip().lower()
+        password = (request.form.get("password") or "").strip()
+        user = User.query.filter_by(username=username).first()
+        if user and check_password_hash(user.password_hash, password):
+            session["user_id"] = user.id
+            session["user_name"] = user.display_name
+            return redirect(url_for("index"))
+        error = "Tên đăng nhập hoặc mật khẩu khách hàng không đúng."
+
+    return render_template("user_auth.html", mode="login", error=error)
+
+
+@app.route("/user-logout")
+def user_logout():
+    session.pop("user_id", None)
+    session.pop("user_name", None)
+    return redirect(url_for("index"))
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if _is_logged_in():
+    if _is_admin():
         return redirect(url_for("admin"))
 
     error = None
@@ -183,20 +261,21 @@ def login():
             session["is_admin"] = True
             session["admin_user"] = username
             return redirect(url_for("admin"))
-        error = "Tên đăng nhập hoặc mật khẩu không đúng."
+        error = "Tên đăng nhập hoặc mật khẩu quản trị không đúng."
 
     return render_template("login.html", error=error)
 
 
 @app.route("/logout")
 def logout():
-    session.clear()
+    session.pop("is_admin", None)
+    session.pop("admin_user", None)
     return redirect(url_for("index"))
 
 
 @app.route("/admin", methods=["GET", "POST"])
 def admin():
-    if not _is_logged_in():
+    if not _is_admin():
         return redirect(url_for("login"))
 
     error = None
@@ -328,7 +407,7 @@ def admin():
 
 @app.route("/delete/<int:movie_id>", methods=["POST"])
 def delete_movie(movie_id: int):
-    if not _is_logged_in():
+    if not _is_admin():
         return redirect(url_for("login"))
 
     movie = Movie.query.get_or_404(movie_id)
