@@ -25,7 +25,6 @@
     }
     a { color: inherit; text-decoration: none; }
 
-    /* Topbar + Nút 3 gạch + Nút Đăng nhập */
     .topbar {
       display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
       padding: 12px 20px; border-bottom: 1px solid var(--border);
@@ -73,7 +72,6 @@
     .dropdown-item:hover { background: var(--surface-2); color: var(--accent); }
     .dropdown-divider { height: 1px; background: var(--border); margin: 4px 0; }
 
-    /* Drawer Menu 3 gạch */
     .drawer-backdrop {
       display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.62);
       z-index: 50;
@@ -129,11 +127,12 @@
     .rec-card {
       position: relative; border-radius: 8px; overflow: hidden;
       aspect-ratio: 16 / 8.2; background: var(--surface); display: block;
+      border: 1px solid var(--border);
     }
     .rec-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .rec-overlay {
       position: absolute; inset: 0;
-      background: linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.15) 55%, transparent 100%);
+      background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.2) 55%, rgba(0,0,0,0.08) 100%);
       display: flex; align-items: flex-end; padding: 12px 14px;
     }
     .rec-title {
@@ -164,6 +163,7 @@
     .poster-thumb {
       position: relative; border-radius: 8px; overflow: hidden;
       aspect-ratio: 2 / 3; background: var(--surface); margin-bottom: 8px;
+      border: 1px solid var(--border);
     }
     .poster-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .poster-title {
@@ -180,7 +180,7 @@
     .rank-item:hover { background: var(--surface); }
     .rank-item img {
       width: 56px; height: 76px; object-fit: cover; border-radius: 6px;
-      flex-shrink: 0; background: var(--surface);
+      flex-shrink: 0; background: var(--surface); border: 1px solid var(--border);
     }
     .rank-meta { min-width: 0; }
     .rank-name {
@@ -299,9 +299,11 @@
       <div class="carousel-wrap">
         <div class="carousel-track" id="recTrack">
           {% for m in recommended_movies %}
+            {% set yt_id = extract_youtube_id(m.video_url or '') if m.video_url else '' %}
+            {% set fallback_img = ('https://img.youtube.com/vi/' ~ yt_id ~ '/hqdefault.jpg') if yt_id else '' %}
             <a href="{{ url_for('watch_slug', slug=m.slug or m.id) }}" class="rec-card">
               <span class="badge">{{ m.badge_text }}</span>
-              <img src="{{ m.banner_url or m.poster_url or '' }}" alt="{{ m.title }}" loading="lazy" onerror="this.style.display='none'" />
+              <img class="movie-art" data-title="{{ m.title }}" data-mode="banner" src="{{ m.banner_url or m.poster_url or fallback_img }}" alt="{{ m.title }}" loading="lazy" />
               <div class="rec-overlay">
                 <div class="rec-title">{{ m.title }}</div>
               </div>
@@ -317,10 +319,12 @@
         <h2 class="section-title">PHIM MỚI CẬP NHẬT</h2>
         <div class="latest-grid">
           {% for m in latest_movies %}
+            {% set yt_id = extract_youtube_id(m.video_url or '') if m.video_url else '' %}
+            {% set fallback_img = ('https://img.youtube.com/vi/' ~ yt_id ~ '/hqdefault.jpg') if yt_id else '' %}
             <a href="{{ url_for('watch_slug', slug=m.slug or m.id) }}" class="poster-card">
               <div class="poster-thumb">
                 <span class="badge">{{ m.badge_text }}</span>
-                <img src="{{ m.poster_url or m.banner_url or '' }}" alt="{{ m.title }}" loading="lazy" onerror="this.style.display='none'" />
+                <img class="movie-art" data-title="{{ m.title }}" data-mode="poster" src="{{ m.poster_url or m.banner_url or fallback_img }}" alt="{{ m.title }}" loading="lazy" />
               </div>
               <div class="poster-title">{{ m.title }}</div>
             </a>
@@ -334,8 +338,10 @@
         <h2 class="section-title">BẢNG XẾP HẠNG</h2>
         <div class="rank-list">
           {% for m in ranked_movies %}
+            {% set yt_id = extract_youtube_id(m.video_url or '') if m.video_url else '' %}
+            {% set fallback_img = ('https://img.youtube.com/vi/' ~ yt_id ~ '/hqdefault.jpg') if yt_id else '' %}
             <a href="{{ url_for('watch_slug', slug=m.slug or m.id) }}" class="rank-item">
-              <img src="{{ m.poster_url or m.banner_url or '' }}" alt="{{ m.title }}" loading="lazy" onerror="this.style.display='none'" />
+              <img class="movie-art" data-title="{{ m.title }}" data-mode="rank" src="{{ m.poster_url or m.banner_url or fallback_img }}" alt="{{ m.title }}" loading="lazy" />
               <div class="rank-meta">
                 <div class="rank-name">{{ m.title }}</div>
                 <div class="rank-year">{{ m.release_year or 2026 }}</div>
@@ -350,6 +356,52 @@
   </main>
 
   <script>
+    function escapeXml(str) {
+      return String(str || "").replace(/[<>&'"]/g, (ch) => ({
+        "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;"
+      }[ch]));
+    }
+
+    function buildPlaceholderDataUrl(title, mode) {
+      const cleanTitle = escapeXml((title || "CINEAI").slice(0, 34));
+      const w = mode === "banner" ? 640 : 400;
+      const h = mode === "banner" ? 320 : 600;
+      const fontSize = mode === "rank" ? 26 : 28;
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#182238"/>
+              <stop offset="55%" stop-color="#0e1422"/>
+              <stop offset="100%" stop-color="#2a190d"/>
+            </linearGradient>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#g)"/>
+          <circle cx="${Math.round(w * 0.82)}" cy="${Math.round(h * 0.22)}" r="${Math.round(Math.min(w, h) * 0.22)}" fill="#f5b400" fill-opacity="0.12"/>
+          <text x="50%" y="44%" text-anchor="middle" fill="#f5b400" font-family="system-ui,sans-serif" font-size="16" font-weight="800" letter-spacing="3">CINEAI</text>
+          <text x="50%" y="56%" text-anchor="middle" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="${fontSize}" font-weight="700">${cleanTitle}</text>
+        </svg>
+      `.trim();
+      return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+    }
+
+    document.querySelectorAll("img.movie-art").forEach((img) => {
+      const title = img.dataset.title || "CINEAI";
+      const mode = img.dataset.mode || "poster";
+      const fallback = buildPlaceholderDataUrl(title, mode);
+
+      const applyFallback = () => {
+        if (img.dataset.fallbackApplied === "1") return;
+        img.dataset.fallbackApplied = "1";
+        img.src = fallback;
+      };
+
+      img.addEventListener("error", applyFallback);
+      if (!img.getAttribute("src") || !img.getAttribute("src").trim()) {
+        applyFallback();
+      }
+    });
+
     const track = document.getElementById("recTrack");
     const nextBtn = document.getElementById("recNext");
     if (track && nextBtn) {
