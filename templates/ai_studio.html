@@ -3,188 +3,350 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Video Studio - Quản trị</title>
+  <title>AI Studio - CINEAI</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: Arial, sans-serif;
-      background: #0f172a;
-      color: #e2e8f0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #09090b;
+      color: #f4f4f5;
+      min-height: 100vh;
     }
+
+    /* Thanh điều hướng đồng bộ */
     .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      padding: 14px 20px;
-      background: #1e293b;
-      border-bottom: 1px solid #334155;
+      gap: 10px;
+      padding: 12px 16px;
+      background: rgba(15, 15, 19, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
-    .topbar a {
-      color: #93c5fd;
+    .menu-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: #ffffff;
+      font-size: 1.25rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .menu-btn:hover { background: rgba(255, 255, 255, 0.14); }
+
+    .brand {
+      margin-right: auto;
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
       text-decoration: none;
-      margin-left: 14px;
+      color: #fbbf24;
+      white-space: nowrap;
+    }
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      text-decoration: none;
+      color: #e4e4e7;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      white-space: nowrap;
+    }
+    .nav-pill:hover { color: #ffffff; background: rgba(255, 255, 255, 0.14); }
+    .nav-pill.active {
+      background: #fbbf24;
+      color: #18181b;
+      font-weight: 700;
+      border-color: transparent;
+    }
+
+    @media (max-width: 640px) {
+      .nav-pill.hide-sm { display: none; }
+    }
+
+    /* Menu 3 gạch */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 80;
+      display: none;
+    }
+    .drawer-backdrop.open { display: block; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 290px;
+      max-width: 84vw;
+      background: #121216;
+      border-right: 1px solid rgba(255, 255, 255, 0.1);
+      z-index: 90;
+      padding: 18px 16px 32px;
+      overflow-y: auto;
+      transform: translateX(-100%);
+      transition: transform 0.22s ease;
+    }
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 14px;
+    }
+    .drawer-title { font-weight: 800; color: #fbbf24; letter-spacing: 0.05em; }
+    .close-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      width: 32px;
+      height: 32px;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .drawer-group-label {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #a1a1aa;
+      margin: 14px 0 8px;
+      font-weight: 700;
+    }
+    .drawer-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border-radius: 10px;
+      color: #e4e4e7;
+      text-decoration: none;
+      font-size: 0.92rem;
+      margin-bottom: 4px;
+    }
+    .drawer-link:hover {
+      background: rgba(251, 191, 36, 0.14);
+      color: #fbbf24;
       font-weight: 600;
     }
+
+    /* Nội dung AI Studio */
     .container {
-      max-width: 960px;
-      margin: 24px auto;
-      padding: 0 16px;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 18px 14px 56px;
     }
-    .card {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 10px;
+    .hero-card {
+      background: #141418;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 14px;
       padding: 18px;
       margin-bottom: 20px;
     }
-    h2 {
-      margin-top: 0;
-      font-size: 18px;
-      color: #f8fafc;
+    .hero-title {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #fbbf24;
     }
-    label {
-      display: block;
-      margin: 10px 0 6px;
-      font-size: 14px;
-      color: #cbd5e1;
+    .hero-desc {
+      margin: 0 0 14px;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      color: #d4d4d8;
     }
-    input[type="text"],
-    textarea {
+    .action-btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 9px 16px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #fbbf24, #f59e0b);
+      color: #18181b;
+      font-weight: 700;
+      font-size: 0.9rem;
+      text-decoration: none;
+    }
+
+    .section-heading {
+      margin: 0 0 14px;
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    /* Lưới phim: Mobile LUÔN 2 cột ngang */
+    .movie-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 900px) {
+      .movie-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+    }
+    @media (max-width: 640px) {
+      .movie-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+    }
+
+    .movie-card {
+      background: #141418;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      overflow: hidden;
+      text-decoration: none;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+    }
+    .movie-card:hover { border-color: rgba(251, 191, 36, 0.45); }
+    .poster-box {
       width: 100%;
-      box-sizing: border-box;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid #475569;
-      background: #0f172a;
-      color: #f8fafc;
-      font-size: 14px;
+      aspect-ratio: 16 / 10;
+      background: #1d1d24;
+      overflow: hidden;
     }
-    textarea {
-      min-height: 84px;
-      resize: vertical;
+    .poster-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
-    button {
-      margin-top: 12px;
-      padding: 10px 16px;
-      border: none;
-      border-radius: 8px;
-      background: #2563eb;
-      color: #fff;
-      font-weight: 600;
-      cursor: pointer;
+    .poster-fallback {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      text-align: center;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #fbbf24;
     }
-    button:hover {
-      background: #1d4ed8;
+    .card-body { padding: 9px 10px; }
+    .movie-title {
+      margin: 0 0 4px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      line-height: 1.3;
+      color: #ffffff;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
     }
-    .btn-save {
-      background: #16a34a;
-      margin-top: 6px;
-    }
-    .btn-save:hover {
-      background: #15803d;
-    }
-    .alert-err {
-      background: #7f1d1d;
-      border: 1px solid #ef4444;
-      color: #fecaca;
-      padding: 12px;
-      border-radius: 8px;
-      margin-bottom: 16px;
-    }
-    .alert-ok {
-      background: #14532d;
-      border: 1px solid #22c55e;
-      color: #bbf7d0;
-      padding: 12px;
-      border-radius: 8px;
-      margin-bottom: 16px;
-    }
-    .hf-item {
-      border-top: 1px solid #334155;
-      padding-top: 14px;
-      margin-top: 14px;
-    }
-    .muted {
-      color: #94a3b8;
-      font-size: 13px;
-      word-break: break-all;
-    }
+    .movie-meta { font-size: 0.74rem; color: #a1a1aa; }
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <div><strong>AI Video Studio</strong></div>
-    <div>
-      <a href="{{ url_for('index') }}">Trang chủ</a>
-      <a href="{{ url_for('admin_panel') }}">Quản lý phim</a>
-      <a href="{{ url_for('logout') }}">Đăng xuất</a>
-    </div>
-  </div>
+  <header class="topbar">
+    <button type="button" class="menu-btn" id="openMenuBtn" aria-label="Mở menu danh mục">&#9776;</button>
+    <a href="{{ url_for('index') }}" class="brand">CINEAI</a>
+    <a href="{{ url_for('index', section='hot') }}" class="nav-pill hide-sm">Phim Hot</a>
+    <a href="{{ url_for('ai_studio') }}" class="nav-pill active">AI Studio</a>
+    <a href="{{ url_for('admin') }}" class="nav-pill">Quản trị</a>
+  </header>
 
-  <div class="container">
-    {% if error %}
-      <div class="alert-err">{{ error }}</div>
-    {% endif %}
-    {% if success %}
-      <div class="alert-ok">{{ success }}</div>
-    {% endif %}
-
-    <div class="card">
-      <h2>1. Tạo video AI từ Prompt &amp; lưu lên kho phim</h2>
-      {% if not is_cloud_ready %}
-        <div class="muted">Lưu ý: Cloudinary chưa cấu hình đầy đủ, video AI sẽ không tự lưu lên cloud cho đến khi đủ biến môi trường.</div>
-      {% endif %}
-      <form method="POST">
-        <input type="hidden" name="action" value="generate_ai" />
-        <label for="ai_title">Tên phim / clip</label>
-        <input id="ai_title" type="text" name="title" placeholder="Ví dụ: Thành phố mưa đêm cyberpunk" required />
-
-        <label for="ai_genre">Thể loại</label>
-        <input id="ai_genre" type="text" name="genre" value="AI Video" />
-
-        <label for="ai_description">Mô tả hiển thị (tùy chọn)</label>
-        <textarea id="ai_description" name="description" placeholder="Để trống nếu muốn dùng chính nội dung prompt làm mô tả..."></textarea>
-
-        <label for="ai_prompt">Câu lệnh mô tả cảnh quay (Prompt)</label>
-        <textarea id="ai_prompt" name="prompt" placeholder="Mô tả chi tiết khung cảnh, ánh sáng, chuyển động camera..." required></textarea>
-
-        <button type="submit">Tạo video AI &amp; đăng phim</button>
-      </form>
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="navDrawer" aria-label="Danh mục phim">
+    <div class="drawer-head">
+      <span class="drawer-title">DANH MỤC CINEAI</span>
+      <button type="button" class="close-btn" id="closeMenuBtn" aria-label="Đóng menu">&times;</button>
     </div>
 
-    <div class="card">
-      <h2>2. Lấy danh sách video kèm mô tả từ Hugging Face Hub</h2>
-      <form method="POST">
-        <input type="hidden" name="action" value="fetch_hf" />
-        <label for="hf_repo">Repo ID dataset công khai trên Hugging Face</label>
-        <input id="hf_repo" type="text" name="hf_repo" value="{{ hf_repo or '' }}" placeholder="Ví dụ: tên_tài_khoản/tên_dataset_video" required />
-        <button type="submit">Lấy danh sách video</button>
-      </form>
+    <div class="drawer-group-label">Khám phá</div>
+    <a href="{{ url_for('index') }}" class="drawer-link"><span>Tất cả phim</span><span>&#8250;</span></a>
+    <a href="{{ url_for('index', section='hot') }}" class="drawer-link"><span>Phim đang Hot</span><span>&#128293;</span></a>
+    <a href="{{ url_for('index', section='new') }}" class="drawer-link"><span>Mới cập nhật</span><span>&#10024;</span></a>
 
-      {% if hf_items %}
-        {% for item in hf_items %}
-          <div class="hf-item">
-            <form method="POST">
-              <input type="hidden" name="action" value="import_hf" />
-              <label>Tên phim</label>
-              <input type="text" name="title" value="{{ item.title }}" required />
+    <div class="drawer-group-label">Thể loại phim</div>
+    {% if genres %}
+      {% for g in genres %}
+        <a href="{{ url_for('index', genre=g) }}" class="drawer-link"><span>{{ g }}</span><span>&#8250;</span></a>
+      {% endfor %}
+    {% endif %}
 
-              <label>Thể loại</label>
-              <input type="text" name="genre" value="Hugging Face AI" />
+    <div class="drawer-group-label">Quản lý</div>
+    <a href="{{ url_for('admin') }}" class="drawer-link"><span>Trang quản trị &amp; Tạo AI</span><span>&#8250;</span></a>
+  </aside>
 
-              <label>Mô tả</label>
-              <textarea name="description">{{ item.description }}</textarea>
+  <main class="container">
+    <section class="hero-card">
+      <h1 class="hero-title">CINEAI Studio</h1>
+      <p class="hero-desc">
+        Khám phá các clip, phim ngắn và phim nổi bật trong kho. Để tạo video AI từ prompt hoặc lấy video từ Hugging Face Hub, hãy mở trang quản trị.
+      </p>
+      <a href="{{ url_for('admin') }}" class="action-btn">Mở bảng điều khiển Quản trị</a>
+    </section>
 
-              <label>Link video</label>
-              <input type="text" name="video_url" value="{{ item.video_url }}" required />
-
-              <div class="muted">File nguồn: {{ item.file_path }}</div>
-              <button type="submit" class="btn-save">Thêm vào danh sách phim</button>
-            </form>
-          </div>
+    <section>
+      <h2 class="section-heading">Phim đang Hot &amp; nổi bật</h2>
+      <div class="movie-grid">
+        {% for movie in (hot_movies or movies) %}
+          {% set yt_id = extract_youtube_id(movie.video_url) %}
+          <a href="{{ url_for('watch', movie_id=movie.id) }}" class="movie-card">
+            <div class="poster-box">
+              {% if movie.poster_url %}
+                <img src="{{ movie.poster_url }}" alt="{{ movie.title }}" loading="lazy" />
+              {% elif yt_id %}
+                <img src="https://img.youtube.com/vi/{{ yt_id }}/hqdefault.jpg" alt="{{ movie.title }}" loading="lazy" />
+              {% else %}
+                <div class="poster-fallback">{{ movie.title }}</div>
+              {% endif %}
+            </div>
+            <div class="card-body">
+              <h3 class="movie-title">{{ movie.title }}</h3>
+              <div class="movie-meta">{{ movie.genre or 'Tổng hợp' }} · {{ movie.views or 0 }} lượt xem</div>
+            </div>
+          </a>
         {% endfor %}
-      {% endif %}
-    </div>
-  </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const openBtn = document.getElementById("openMenuBtn");
+      const closeBtn = document.getElementById("closeMenuBtn");
+      const drawer = document.getElementById("navDrawer");
+      const backdrop = document.getElementById("drawerBackdrop");
+
+      if (openBtn) openBtn.addEventListener("click", () => {
+        drawer.classList.add("open");
+        backdrop.classList.add("open");
+      });
+      if (closeBtn) closeBtn.addEventListener("click", () => {
+        drawer.classList.remove("open");
+        backdrop.classList.remove("open");
+      });
+      if (backdrop) backdrop.addEventListener("click", () => {
+        drawer.classList.remove("open");
+        backdrop.classList.remove("open");
+      });
+    })();
+  </script>
 </body>
 </html>
