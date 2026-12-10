@@ -12,6 +12,8 @@
       background-color: #09090b;
       color: #f4f4f5;
       min-height: 100vh;
+      display: flex;
+      flex-direction: column;
     }
 
     /* Thanh trên cùng */
@@ -21,7 +23,7 @@
       z-index: 60;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       padding: 12px 16px;
       background: rgba(15, 15, 19, 0.92);
       backdrop-filter: blur(12px);
@@ -56,9 +58,9 @@
     .nav-pill {
       display: inline-flex;
       align-items: center;
-      padding: 7px 13px;
+      padding: 7px 12px;
       border-radius: 999px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       text-decoration: none;
       color: #e4e4e7;
       background: rgba(255, 255, 255, 0.06);
@@ -71,6 +73,27 @@
       color: #18181b;
       font-weight: 700;
       border-color: transparent;
+    }
+    .nav-pill.accent {
+      background: rgba(251, 191, 36, 0.16);
+      color: #fbbf24;
+      border-color: rgba(251, 191, 36, 0.35);
+      font-weight: 600;
+    }
+    .user-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      white-space: nowrap;
+      max-width: 130px;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     /* Menu 3 gạch (Drawer Sidebar) */
@@ -141,7 +164,6 @@
       text-decoration: none;
       font-size: 0.92rem;
       margin-bottom: 4px;
-      background: transparent;
     }
     .drawer-link:hover, .drawer-link.active {
       background: rgba(251, 191, 36, 0.14);
@@ -151,9 +173,11 @@
 
     /* Nội dung chính */
     .container {
+      flex: 1;
+      width: 100%;
       max-width: 1200px;
       margin: 0 auto;
-      padding: 18px 14px 56px;
+      padding: 18px 14px 48px;
     }
 
     .toolbar {
@@ -184,6 +208,10 @@
       background: #141418;
       color: #ffffff;
       font-size: 0.9rem;
+    }
+    .search-input:focus {
+      outline: none;
+      border-color: rgba(251, 191, 36, 0.55);
     }
     .search-btn {
       padding: 8px 14px;
@@ -245,6 +273,11 @@
       .nav-pill.hide-sm {
         display: none;
       }
+      .user-badge {
+        max-width: 86px;
+        font-size: 0.76rem;
+        padding: 5px 8px;
+      }
     }
 
     .movie-card {
@@ -256,29 +289,35 @@
       flex-direction: column;
       text-decoration: none;
       color: inherit;
-      transition: transform 0.15s ease, border-color 0.15s ease;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     }
     .movie-card:hover {
-      transform: translateY(-2px);
-      border-color: rgba(251, 191, 36, 0.45);
+      transform: translateY(-3px);
+      border-color: rgba(251, 191, 36, 0.5);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.45);
     }
 
     .poster-box {
       position: relative;
       width: 100%;
       aspect-ratio: 16 / 10;
-      background: #1d1d24;
+      background: linear-gradient(135deg, #18181f, #272733);
       overflow: hidden;
     }
     .poster-box img {
+      position: relative;
+      z-index: 2;
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
+      transition: transform 0.3s ease;
     }
+    .movie-card:hover .poster-box img { transform: scale(1.05); }
     .poster-fallback {
-      width: 100%;
-      height: 100%;
+      position: absolute;
+      inset: 0;
+      z-index: 1;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -287,15 +326,27 @@
       font-size: 0.85rem;
       font-weight: 700;
       color: #fbbf24;
-      background: linear-gradient(135deg, #18181f, #272733);
+    }
+    .poster-gradient {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      background: linear-gradient(
+        to top,
+        rgba(9, 9, 11, 0.84) 0%,
+        rgba(9, 9, 11, 0.16) 55%,
+        rgba(9, 9, 11, 0) 100%
+      );
     }
     .hot-badge {
       position: absolute;
-      top: 6px;
-      left: 6px;
+      top: 7px;
+      left: 7px;
+      z-index: 4;
       background: rgba(220, 38, 38, 0.92);
       color: #ffffff;
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       font-weight: 700;
       padding: 2px 7px;
       border-radius: 999px;
@@ -348,6 +399,34 @@
       text-align: center;
       color: #a1a1aa;
     }
+
+    /* Chân trang gọn gàng */
+    .site-footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      background: #0f0f13;
+      padding: 18px 16px;
+      color: #a1a1aa;
+      font-size: 0.84rem;
+    }
+    .footer-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .footer-links a {
+      color: #d4d4d8;
+      text-decoration: none;
+    }
+    .footer-links a:hover { color: #fbbf24; }
   </style>
 </head>
 <body>
@@ -355,8 +434,19 @@
     <button type="button" class="menu-btn" id="openMenuBtn" aria-label="Mở menu danh mục">&#9776;</button>
     <a href="{{ url_for('index') }}" class="brand">CINEAI</a>
     <a href="{{ url_for('index', section='hot') }}" class="nav-pill hide-sm {% if section == 'hot' %}active{% endif %}">Phim Hot</a>
-    <a href="{{ url_for('ai_studio') }}" class="nav-pill hide-sm">AI Studio</a>
-    <a href="{{ url_for('admin') }}" class="nav-pill">Quản trị</a>
+
+    {% if is_admin %}
+      <a href="{{ url_for('ai_studio') }}" class="nav-pill hide-sm">AI Studio</a>
+      <a href="{{ url_for('admin') }}" class="nav-pill active">Quản trị</a>
+    {% else %}
+      {% if current_user %}
+        <span class="user-badge" title="{{ current_user.display_name }}">{{ current_user.display_name }}</span>
+        <a href="{{ url_for('user_logout') }}" class="nav-pill">Đăng xuất</a>
+      {% else %}
+        <a href="{{ url_for('user_login') }}" class="nav-pill">Đăng nhập</a>
+        <a href="{{ url_for('register') }}" class="nav-pill accent">Đăng ký</a>
+      {% endif %}
+    {% endif %}
   </header>
 
   <!-- Menu 3 gạch -->
@@ -396,15 +486,37 @@
       <div class="drawer-link" style="color:#71717a;">Chưa có thể loại riêng</div>
     {% endif %}
 
-    <div class="drawer-group-label">Tiện ích</div>
-    <a href="{{ url_for('ai_studio') }}" class="drawer-link">
-      <span>AI Studio</span>
-      <span>&#8250;</span>
-    </a>
-    <a href="{{ url_for('admin') }}" class="drawer-link">
-      <span>Trang quản trị</span>
-      <span>&#8250;</span>
-    </a>
+    {% if is_admin %}
+      <div class="drawer-group-label">Quản trị</div>
+      <a href="{{ url_for('ai_studio') }}" class="drawer-link">
+        <span>AI Studio</span>
+        <span>&#8250;</span>
+      </a>
+      <a href="{{ url_for('admin') }}" class="drawer-link">
+        <span>Trang quản trị</span>
+        <span>&#8250;</span>
+      </a>
+    {% else %}
+      <div class="drawer-group-label">Tài khoản khách hàng</div>
+      {% if current_user %}
+        <div class="drawer-link" style="color:#fbbf24;">
+          <span>Xin chào, {{ current_user.display_name }}</span>
+        </div>
+        <a href="{{ url_for('user_logout') }}" class="drawer-link">
+          <span>Đăng xuất</span>
+          <span>&#8250;</span>
+        </a>
+      {% else %}
+        <a href="{{ url_for('user_login') }}" class="drawer-link">
+          <span>Đăng nhập</span>
+          <span>&#8250;</span>
+        </a>
+        <a href="{{ url_for('register') }}" class="drawer-link">
+          <span>Đăng ký tài khoản</span>
+          <span>&#8250;</span>
+        </a>
+      {% endif %}
+    {% endif %}
   </aside>
 
   <main class="container">
@@ -456,13 +568,23 @@
           {% set yt_id = extract_youtube_id(movie.video_url) %}
           <a href="{{ url_for('watch', movie_id=movie.id) }}" class="movie-card">
             <div class="poster-box">
+              <div class="poster-fallback">{{ movie.title }}</div>
               {% if movie.poster_url %}
-                <img src="{{ movie.poster_url }}" alt="{{ movie.title }}" loading="lazy" />
+                <img
+                  src="{{ movie.poster_url }}"
+                  alt="{{ movie.title }}"
+                  loading="lazy"
+                  onerror="this.style.display='none';"
+                />
               {% elif yt_id %}
-                <img src="https://img.youtube.com/vi/{{ yt_id }}/hqdefault.jpg" alt="{{ movie.title }}" loading="lazy" />
-              {% else %}
-                <div class="poster-fallback">{{ movie.title }}</div>
+                <img
+                  src="https://img.youtube.com/vi/{{ yt_id }}/hqdefault.jpg"
+                  alt="{{ movie.title }}"
+                  loading="lazy"
+                  onerror="this.style.display='none';"
+                />
               {% endif %}
+              <div class="poster-gradient"></div>
 
               {% if (movie.views or 0) >= 5 or loop.index <= 2 and section == 'hot' %}
                 <span class="hot-badge">HOT</span>
@@ -486,6 +608,23 @@
     {% endif %}
   </main>
 
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div><strong>CINEAI</strong> · Nền tảng xem phim &amp; video trực tuyến</div>
+      <div class="footer-links">
+        <a href="{{ url_for('index') }}">Trang chủ</a>
+        <a href="{{ url_for('index', section='hot') }}">Phim Hot</a>
+        {% if is_admin %}
+          <a href="{{ url_for('ai_studio') }}">AI Studio</a>
+          <a href="{{ url_for('admin') }}">Quản trị</a>
+        {% else %}
+          <a href="{{ url_for('user_login') }}">Đăng nhập</a>
+          <a href="{{ url_for('register') }}">Đăng ký</a>
+        {% endif %}
+      </div>
+    </div>
+  </footer>
+
   <script>
     (function () {
       const openBtn = document.getElementById("openMenuBtn");
@@ -494,10 +633,12 @@
       const backdrop = document.getElementById("drawerBackdrop");
 
       function openDrawer() {
+        if (!drawer || !backdrop) return;
         drawer.classList.add("open");
         backdrop.classList.add("open");
       }
       function closeDrawer() {
+        if (!drawer || !backdrop) return;
         drawer.classList.remove("open");
         backdrop.classList.remove("open");
       }
@@ -505,6 +646,12 @@
       if (openBtn) openBtn.addEventListener("click", openDrawer);
       if (closeBtn) closeBtn.addEventListener("click", closeDrawer);
       if (backdrop) backdrop.addEventListener("click", closeDrawer);
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && drawer && drawer.classList.contains("open")) {
+          closeDrawer();
+        }
+      });
     })();
   </script>
 </body>
