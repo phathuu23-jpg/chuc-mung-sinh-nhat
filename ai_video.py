@@ -36,6 +36,7 @@ def list_videos_with_descriptions(repo_id: str, limit: int = 24) -> list[dict]:
     repo = (repo_id or "").strip()
     if not repo:
         raise ValueError("Vui lòng nhập tên dataset Hugging Face (ví dụ: tác-giả/tên-dataset).")
+
     api_url = f"https://huggingface.co/api/datasets/{repo}/tree/main"
     resp = requests.get(api_url, headers=_hf_headers(), timeout=20)
     if resp.status_code == 401 or resp.status_code == 403:
@@ -45,9 +46,11 @@ def list_videos_with_descriptions(repo_id: str, limit: int = 24) -> list[dict]:
     if resp.status_code == 404:
         raise FileNotFoundError(f"Không tìm thấy dataset '{repo}' trên Hugging Face.")
     resp.raise_for_status()
+
     entries = resp.json()
     if not isinstance(entries, list):
         raise ValueError("Dữ liệu trả về từ Hugging Face không đúng định dạng danh sách file.")
+
     items: list[dict] = []
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("type") != "file":
@@ -56,9 +59,11 @@ def list_videos_with_descriptions(repo_id: str, limit: int = 24) -> list[dict]:
         lower_path = path.lower()
         if not lower_path.endswith(VIDEO_EXTS):
             continue
+
         video_url = _resolve_hf_url(repo, path)
         stem = os.path.splitext(os.path.basename(path))[0]
         title = stem.replace("_", " ").replace("-", " ").strip() or "Video Hugging Face"
+
         # Tìm ảnh poster trùng tên nếu có trong cùng thư mục
         poster_url = ""
         for img_ext in IMAGE_EXTS:
@@ -66,6 +71,7 @@ def list_videos_with_descriptions(repo_id: str, limit: int = 24) -> list[dict]:
             if any((e.get("path") == candidate_img) for e in entries if isinstance(e, dict)):
                 poster_url = _resolve_hf_url(repo, candidate_img)
                 break
+
         items.append(
             {
                 "title": title[:180],
@@ -76,10 +82,12 @@ def list_videos_with_descriptions(repo_id: str, limit: int = 24) -> list[dict]:
         )
         if len(items) >= limit:
             break
+
     if not items:
         raise ValueError(
             f"Không tìm thấy file video trực tiếp (.mp4, .webm, .mov...) ở nhánh main của '{repo}'."
         )
+
     return items
 
 
