@@ -3,80 +3,541 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{{ video.title }} - {{ site_name }}</title>
+  <title>{{ video.title }} — {{ site_name }}</title>
   <meta property="og:title" content="{{ video.title }}" />
   <meta property="og:description" content="{{ video.description or site_name }}" />
   {% if video.poster_url %}
     <meta property="og:image" content="{{ video.poster_url }}" />
   {% endif %}
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f1115; color: #f3f4f6; }
-    header { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; background: #171a21; border-bottom: 1px solid #262b36; }
-    .brand, a { color: #93c5fd; text-decoration: none; }
-    .brand { color: #fff; font-weight: 700; font-size: 1.2rem; }
-    .layout { max-width: 1200px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 2fr 1fr; gap: 24px; }
-    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
-    video { width: 100%; max-height: 70vh; background: #000; border-radius: 12px; }
-    .info-box { margin-top: 14px; background: #171a21; padding: 16px; border-radius: 12px; border: 1px solid #262b36; }
-    .btn { padding: 8px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #fff; cursor: pointer; }
-    .related-item { display: block; padding: 10px 12px; background: #171a21; border: 1px solid #262b36; border-radius: 10px; margin-bottom: 10px; color: #f3f4f6; }
-    .muted { color: #9ca3af; font-size: 0.85rem; }
+    :root {
+      --bg: #0b0d12;
+      --surface: #131720;
+      --surface-2: #1a202c;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(12px);
+      background: rgba(11, 13, 18, 0.88);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand { color: #fff; font-weight: 800; font-size: 1.2rem; text-decoration: none; }
+    .nav-links a { color: #93c5fd; text-decoration: none; margin-left: 14px; font-size: 0.92rem; }
+    .layout {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 22px 20px 44px;
+      display: grid;
+      grid-template-columns: minmax(0, 2.15fr) minmax(300px, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .player-shell {
+      background: #000;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+    }
+    video {
+      width: 100%;
+      max-height: 72vh;
+      display: block;
+      background: #000;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      font-size: 0.85rem;
+    }
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: var(--accent);
+      color: #93c5fd;
+    }
+    .info-box {
+      margin-top: 16px;
+      background: var(--surface);
+      padding: 18px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+    }
+    .info-title {
+      margin: 0 0 8px;
+      font-size: 1.35rem;
+      font-weight: 750;
+    }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .playlist-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .playlist-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .playlist-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .playlist-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 62vh;
+      overflow-y: auto;
+    }
+    .pl-item {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 8px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid transparent;
+      color: var(--text);
+      text-decoration: none;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .pl-item:hover {
+      border-color: rgba(96, 165, 250, 0.45);
+      background: #212938;
+    }
+    .pl-thumb {
+      width: 92px;
+      aspect-ratio: 16 / 9;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #0b0d12;
+      flex-shrink: 0;
+    }
+    .pl-meta { min-width: 0; flex: 1; }
+    .pl-title {
+      font-size: 0.88rem;
+      font-weight: 650;
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .shortcut-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .shortcut-modal.open { display: flex; }
+    .shortcut-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      max-width: 440px;
+      width: 100%;
+    }
+    .shortcut-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
+    kbd {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      color: #93c5fd;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(19, 23, 32, 0.95);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 40;
+    }
+    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
   <header>
     <a class="brand" href="{{ url_for('index') }}">{{ site_name }}</a>
-    <div>
-      <a href="{{ url_for('index') }}">Quay lại danh sách</a>
+    <nav class="nav-links">
+      <a href="{{ url_for('index') }}">← Danh sách</a>
       {% if is_admin %}
-        • <a href="{{ url_for('admin_dashboard') }}">Quản trị</a>
+        <a href="{{ url_for('admin_dashboard') }}">Quản trị</a>
       {% endif %}
-    </div>
+    </nav>
   </header>
 
-  <div class="layout">
+  <main class="layout">
     <div>
-      <video id="mainPlayer" controls autoplay playsinline poster="{{ video.poster_url }}">
-        <source src="{{ video.video_url }}" />
-        Trình duyệt của bạn không hỗ trợ thẻ video.
-      </video>
-
-      <div class="info-box">
-        <h1 style="margin: 0 0 8px; font-size: 1.35rem;">{{ video.title }}</h1>
-        <div class="muted" style="margin-bottom: 10px;">
-          Danh mục: {{ video.category }} • {{ video.views }} lượt xem • Nguồn: {{ video.source_type }}
+      <div class="player-shell">
+        <video id="mainPlayer" controls autoplay playsinline poster="{{ video.poster_url }}">
+          <source src="{{ video.video_url }}" />
+          Trình duyệt của bạn không hỗ trợ phát video này.
+        </video>
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <button type="button" class="btn active" id="autoplayBtn" onclick="toggleAutoplay()">
+              Tự động phát tiếp: Bật
+            </button>
+            {% if related and related|length > 0 %}
+              <a class="btn" id="nextVideoLink" href="{{ url_for('watch', video_id=related[0].id) }}">
+                Bài tiếp theo (Shift+N) →
+              </a>
+            {% endif %}
+          </div>
+          <div class="toolbar-group">
+            <button type="button" class="btn" onclick="copyShareLink()">Chia sẻ</button>
+            <button type="button" class="btn" onclick="toggleShortcutsModal(true)">Phím tắt (?)</button>
+          </div>
         </div>
-        <p style="margin: 0 0 12px; line-height: 1.5;">{{ video.description or 'Không có mô tả.' }}</p>
-        <button class="btn" type="button" onclick="copyShareLink()">Sao chép link chia sẻ</button>
-        <span id="copyStatus" class="muted" style="margin-left: 8px;"></span>
       </div>
+
+      <section class="info-box">
+        <h1 class="info-title">{{ video.title }}</h1>
+        <div class="muted" style="margin-bottom: 12px;">
+          Danh mục: <strong>{{ video.category }}</strong> • {{ video.views }} lượt xem • Nguồn: {{ video.source_type }}
+        </div>
+        <p style="margin: 0; line-height: 1.55; color: #e2e8f0;">
+          {{ video.description or 'Không có mô tả cho video này.' }}
+        </p>
+      </section>
     </div>
 
-    <aside>
-      <h3 style="margin-top: 0;">Video tiếp theo</h3>
-      {% for item in related %}
-        <a class="related-item" href="{{ url_for('watch', video_id=item.id) }}">
-          <div style="font-weight: 600;">{{ item.title }}</div>
-          <div class="muted">{{ item.category }} • {{ item.views }} lượt xem</div>
-        </a>
-      {% else %}
-        <p class="muted">Chưa có video liên quan.</p>
-      {% endfor %}
+    <aside class="playlist-panel">
+      <div class="playlist-header">
+        <h3 style="margin: 0; font-size: 1rem;">Danh sách phát</h3>
+        <span class="muted" id="playlistCount">{{ related|length }} video</span>
+      </div>
+
+      <div class="playlist-tabs">
+        <button type="button" class="tab-btn active" id="tabQueue" onclick="switchPlaylistTab('queue')">
+          Gợi ý / Tiếp theo
+        </button>
+        <button type="button" class="tab-btn" id="tabHistory" onclick="switchPlaylistTab('history')">
+          Đã xem gần đây
+        </button>
+      </div>
+
+      <div class="playlist-list" id="queueList">
+        {% for item in related %}
+          <a class="pl-item" href="{{ url_for('watch', video_id=item.id) }}">
+            <img
+              class="pl-thumb"
+              src="{{ item.poster_url or 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22320%22 height=%22180%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%230f172a%22/><text x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 fill=%22%2394a3b8%22 font-size=%2218%22 font-family=%22sans-serif%22>VIDEO</text></svg>' }}"
+              alt="{{ item.title }}"
+              loading="lazy"
+            />
+            <div class="pl-meta">
+              <div class="pl-title">{{ item.title }}</div>
+              <div class="muted">{{ item.category }} • {{ item.views }} lượt xem</div>
+            </div>
+          </a>
+        {% else %}
+          <p class="muted">Danh sách phát hiện trống.</p>
+        {% endfor %}
+      </div>
+
+      <div class="playlist-list" id="historyList" style="display: none;"></div>
     </aside>
+  </main>
+
+  <div class="shortcut-modal" id="shortcutModal" onclick="if(event.target===this) toggleShortcutsModal(false)">
+    <div class="shortcut-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">Phím tắt trình phát</h3>
+        <button type="button" class="btn" onclick="toggleShortcutsModal(false)">Đóng</button>
+      </div>
+      <div class="shortcut-row"><span>Phát / Tạm dừng</span><span><kbd>Space</kbd> / <kbd>K</kbd></span></div>
+      <div class="shortcut-row"><span>Tua lùi / Tua nhanh 5s</span><span><kbd>←</kbd> / <kbd>→</kbd></span></div>
+      <div class="shortcut-row"><span>Tua lùi / Tua nhanh 10s</span><span><kbd>J</kbd> / <kbd>L</kbd></span></div>
+      <div class="shortcut-row"><span>Tắt / Bật tiếng</span><span><kbd>M</kbd></span></div>
+      <div class="shortcut-row"><span>Toàn màn hình</span><span><kbd>F</kbd></span></div>
+      <div class="shortcut-row" style="border-bottom:none;"><span>Video tiếp theo</span><span><kbd>Shift</kbd> + <kbd>N</kbd></span></div>
+    </div>
   </div>
 
+  <div class="toast" id="toastBox"></div>
+
   <script>
+    const player = document.getElementById("mainPlayer");
+    const autoplayBtn = document.getElementById("autoplayBtn");
+    const HISTORY_KEY = "cineai_watch_history_v1";
+    const AUTOPLAY_KEY = "cineai_autoplay_v1";
+
+    let autoplayEnabled = localStorage.getItem(AUTOPLAY_KEY) !== "off";
+
+    function showToast(msg) {
+      const box = document.getElementById("toastBox");
+      if (!box) return;
+      box.textContent = msg;
+      box.classList.add("show");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => box.classList.remove("show"), 1800);
+    }
+
+    function syncAutoplayUI() {
+      if (!autoplayBtn) return;
+      autoplayBtn.textContent = autoplayEnabled ? "Tự động phát tiếp: Bật" : "Tự động phát tiếp: Tắt";
+      autoplayBtn.classList.toggle("active", autoplayEnabled);
+    }
+
+    function toggleAutoplay() {
+      autoplayEnabled = !autoplayEnabled;
+      localStorage.setItem(AUTOPLAY_KEY, autoplayEnabled ? "on" : "off");
+      syncAutoplayUI();
+      showToast(autoplayEnabled ? "Đã bật tự động phát tiếp" : "Đã tắt tự động phát tiếp");
+    }
+
     function copyShareLink() {
       navigator.clipboard.writeText(window.location.href).then(() => {
-        const el = document.getElementById("copyStatus");
-        if (el) el.textContent = "Đã sao chép!";
+        showToast("Đã sao chép liên kết video");
       });
     }
-    {% if related and related|length > 0 %}
-    document.getElementById("mainPlayer")?.addEventListener("ended", () => {
-      window.location.href = "{{ url_for('watch', video_id=related[0].id) }}";
+
+    function toggleShortcutsModal(open) {
+      const modal = document.getElementById("shortcutModal");
+      if (!modal) return;
+      modal.classList.toggle("open", Boolean(open));
+    }
+
+    function goNextVideo() {
+      const nextEl = document.getElementById("nextVideoLink");
+      if (nextEl && nextEl.href) {
+        window.location.href = nextEl.href;
+      }
+    }
+
+    function saveCurrentToHistory() {
+      try {
+        const entry = {
+          id: {{ video.id|tojson }},
+          title: {{ video.title|tojson }},
+          category: {{ video.category|tojson }},
+          poster_url: {{ video.poster_url|tojson }},
+          url: window.location.pathname
+        };
+        const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+        const next = [entry, ...raw.filter((x) => x.id !== entry.id)].slice(0, 20);
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      } catch (_) {}
+    }
+
+    function renderHistory() {
+      const container = document.getElementById("historyList");
+      if (!container) return;
+      let items = [];
+      try {
+        items = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]").filter(
+          (x) => x.id !== {{ video.id|tojson }}
+        );
+      } catch (_) {}
+      if (!items.length) {
+        container.innerHTML = '<p class="muted">Chưa có lịch sử xem gần đây.</p>';
+        return;
+      }
+      container.innerHTML = items
+        .map(
+          (it) => `
+          <a class="pl-item" href="${it.url}">
+            <img class="pl-thumb" src="${it.poster_url || 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22320%22 height=%22180%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%230f172a%22/></svg>'}" alt="" loading="lazy" />
+            <div class="pl-meta">
+              <div class="pl-title">${it.title.replace(/</g, "&lt;")}</div>
+              <div class="muted">${(it.category || "").replace(/</g, "&lt;")}</div>
+            </div>
+          </a>`
+        )
+        .join("");
+    }
+
+    function switchPlaylistTab(tab) {
+      const queueEl = document.getElementById("queueList");
+      const historyEl = document.getElementById("historyList");
+      const tabQueue = document.getElementById("tabQueue");
+      const tabHistory = document.getElementById("tabHistory");
+      const countEl = document.getElementById("playlistCount");
+
+      const isHistory = tab === "history";
+      if (queueEl) queueEl.style.display = isHistory ? "none" : "flex";
+      if (historyEl) historyEl.style.display = isHistory ? "flex" : "none";
+      if (tabQueue) tabQueue.classList.toggle("active", !isHistory);
+      if (tabHistory) tabHistory.classList.toggle("active", isHistory);
+
+      if (isHistory) {
+        renderHistory();
+        try {
+          const hist = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]").filter(
+            (x) => x.id !== {{ video.id|tojson }}
+          );
+          if (countEl) countEl.textContent = `${hist.length} video`;
+        } catch (_) {}
+      } else if (countEl) {
+        countEl.textContent = `{{ related|length }} video`;
+      }
+    }
+
+    document.addEventListener("keydown", (e) => {
+      const tag = (e.target && e.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable) {
+        return;
+      }
+
+      if (e.key === "?") {
+        e.preventDefault();
+        toggleShortcutsModal(!document.getElementById("shortcutModal")?.classList.contains("open"));
+        return;
+      }
+
+      if (e.key === "Escape") {
+        toggleShortcutsModal(false);
+        return;
+      }
+
+      if (e.shiftKey && (e.key === "N" || e.key === "n")) {
+        e.preventDefault();
+        goNextVideo();
+        return;
+      }
+
+      if (!player) return;
+
+      if (e.code === "Space" || e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (player.paused) {
+          player.play();
+          showToast("Phát");
+        } else {
+          player.pause();
+          showToast("Tạm dừng");
+        }
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        player.currentTime = Math.min(player.duration || Infinity, player.currentTime + 5);
+        showToast("+5s");
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        player.currentTime = Math.max(0, player.currentTime - 5);
+        showToast("-5s");
+      } else if (e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        player.currentTime = Math.min(player.duration || Infinity, player.currentTime + 10);
+        showToast("+10s");
+      } else if (e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        player.currentTime = Math.max(0, player.currentTime - 10);
+        showToast("-10s");
+      } else if (e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        player.muted = !player.muted;
+        showToast(player.muted ? "Đã tắt tiếng" : "Đã bật tiếng");
+      } else if (e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        if (!document.fullscreenElement) {
+          player.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
     });
-    {% endif %}
+
+    if (player) {
+      player.addEventListener("ended", () => {
+        if (autoplayEnabled) {
+          goNextVideo();
+        }
+      });
+    }
+
+    syncAutoplayUI();
+    saveCurrentToHistory();
   </script>
 </body>
 </html>
