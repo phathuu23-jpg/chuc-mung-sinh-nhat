@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{{ movie.title }} - CINEAI</title>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6351562966547292"
+       crossorigin="anonymous"></script>
   <style>
     :root {
       --bg: #07090e;
@@ -17,9 +19,12 @@
       --border: rgba(255, 255, 255, 0.08);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
     a { color: inherit; text-decoration: none; }
-
     .topbar {
       display: flex; align-items: center; justify-content: space-between;
       padding: 12px 20px; border-bottom: 1px solid var(--border);
@@ -33,21 +38,17 @@
       background: var(--surface); color: var(--text); font-weight: 600;
     }
     .btn-gold { background: var(--accent); color: #111; border: none; }
-
     .container { max-width: 1320px; margin: 0 auto; padding: 24px 20px 60px; }
     .watch-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; align-items: start; }
-
     .player-box {
       background: #000; border-radius: 12px; overflow: hidden;
       border: 1px solid var(--border); aspect-ratio: 16 / 9; position: relative;
     }
     .player-box video, .player-box iframe { width: 100%; height: 100%; border: 0; display: block; }
     .empty-player {
-      height: 100%; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 8px;
-      color: var(--muted); padding: 20px; text-align: center;
+      height: 100%; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 8px; color: var(--muted); padding: 20px; text-align: center;
     }
-
     .meta-card {
       background: var(--surface); border: 1px solid var(--border);
       border-radius: 12px; padding: 18px; margin-top: 16px;
@@ -58,7 +59,6 @@
     .meta-sub { color: var(--muted); font-size: 13.5px; display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
     .movie-desc { color: var(--muted); font-size: 14px; line-height: 1.5; }
     .stars { color: var(--accent); }
-
     .ep-section { margin-top: 20px; }
     .ep-heading { font-size: 15px; font-weight: 700; margin-bottom: 12px; color: var(--heading); }
     .ep-grid { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -68,7 +68,6 @@
     }
     .ep-btn:hover { border-color: var(--accent); }
     .ep-btn.active { background: var(--accent); color: #111; border-color: var(--accent); }
-
     .side-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
     .side-title { font-size: 16px; font-weight: 800; text-transform: uppercase; margin-bottom: 14px; }
     .side-list { display: flex; flex-direction: column; gap: 12px; }
@@ -76,7 +75,6 @@
     .side-item img { width: 56px; height: 76px; object-fit: cover; border-radius: 6px; background: var(--surface-2); flex-shrink: 0; }
     .side-name { font-size: 13.5px; font-weight: 700; margin-bottom: 3px; }
     .side-badge { display: inline-block; background: var(--badge); font-size: 11px; padding: 2px 7px; border-radius: 5px; }
-
     @media (max-width: 980px) { .watch-layout { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -139,10 +137,8 @@
             <div class="ep-heading">Danh sách tập ({{ movie.episodes|length }} tập)</div>
             <div class="ep-grid">
               {% for ep in movie.episodes %}
-                <a
-                  href="{{ url_for('watch_slug', slug=movie.slug or movie.id, ep=ep.ep_number) }}"
-                  class="ep-btn {% if active_episode and active_episode.ep_number == ep.ep_number %}active{% endif %}"
-                >
+                <a href="{{ url_for('watch_slug', slug=movie.slug or movie.id, ep=ep.ep_number) }}"
+                   class="ep-btn {% if active_episode and active_episode.ep_number == ep.ep_number %}active{% endif %}">
                   {{ ep.title or ("Tập " ~ ep.ep_number) }}
                 </a>
               {% else %}
