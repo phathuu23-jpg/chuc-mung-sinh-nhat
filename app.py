@@ -21,11 +21,9 @@ from ai_video import (
     list_videos_with_descriptions,
 )
 from storage import db, init_storage, is_cloudinary_ready, upload_file_to_cloudinary
-init_storage(app)
-@app.route("/ads.txt")
-def ads_txt():
-    content = "google.com, pub-6351562966547292, DIRECT, f08c47fec0942fa0\n"
-    return content, 200, {"Content-Type": "text/plain; charset=utf-8"}
+
+app = Flask(__name__)
+
 app.config["SECRET_KEY"] = (os.getenv("SECRET_KEY") or "cineai-secret-key-2026").strip()
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -40,6 +38,14 @@ if database_url.startswith("postgres://"):
 
 app.config["SQLALCHEMY_DATABASE_URI"] = database_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+init_storage(app)
+
+
+@app.route("/ads.txt")
+def ads_txt():
+    content = "google.com, pub-6351562966547292, DIRECT, f08c47fec0942fa0\n"
+    return content, 200, {"Content-Type": "text/plain; charset=utf-8"}
 
 
 class Movie(db.Model):
