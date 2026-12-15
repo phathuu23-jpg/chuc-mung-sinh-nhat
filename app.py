@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import os
 import secrets
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify, render_template, request
 from flask_login import LoginManager
 from sqlalchemy import text
 from models import (
@@ -83,13 +83,12 @@ with app.app_context():
 def health():
     db_ok, db_error = _check_database_connection()
     cloudinary_ready = is_cloudinary_ready()
-    is_healthy = db_ok
-    status_code = 200 if is_healthy else 503
+    status_code = 200 if db_ok else 503
 
     return (
         jsonify(
             {
-                "status": "ok" if is_healthy else "degraded",
+                "status": "ok" if db_ok else "degraded",
                 "db_ok": db_ok,
                 "db_error": db_error,
                 "cloudinary_ready": cloudinary_ready,
@@ -102,19 +101,48 @@ def health():
 
 @app.route("/")
 def index():
-    movies = (
-        Movie.query.filter_by(publish_status="published")
-        .order_by(Movie.published_at.desc(), Movie.id.desc())
-        .limit(20)
+    raw_query = (request.args.get("q") or "").strip()
+    normalized_query = remove_accents(raw_query)
+
+    base_query = Movie.query.filter_by(publish_status="published").order_by(
+        Movie.published_at.desc(), Movie.id.desc()
+    )
+
+    if normalized_query:
+        all_published = base_query.limit(100).all()
+        movies = [
+            m
+            for m in all_published
+            if normalized_query in (m.search_text or remove_accents(
+                f"{m.title_vi} {m.title_en} {m.category} {m.country} {m.release_year}"
+            ))
+        ]
+    else:
+        movies = base_query.limit(24).all()
+
+    return render_template("index.html", movies=movies, query=raw_query)
+
+
+@app.route("/watch/<slug>")
+def watch_movie(slug: str):
+    movie = Movie.query.filter_by(slug=slug, publish_status="published").first_or_404()
+    episodes = (
+        Episode.query.filter_by(movie_id=movie.id)
+        .order_by(Episode.episode_number.asc(), Episode.id.asc())
         .all()
     )
     try:
-        return render_template("index.html", movies=movies)
+        return render_template("watch.html", movie=movie, episodes=episodes)
     except Exception:
         return jsonify(
             {
-                "message": "Dịch vụ chuc-mung-sinh-nhat đang chạy",
-                "movies_count": len(movies),
+                "id": movie.id,
+                "slug": movie.slug,
+                "title_vi": movie.title_vi,
+                "title_en": movie.title_en,
+                "description": movie.description,
+                "poster_url": movie.poster_url,
+                "episodes_count": len(episodes),
             }
         )
 
