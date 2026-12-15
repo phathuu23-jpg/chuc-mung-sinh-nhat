@@ -3,167 +3,426 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{{ movie.title }} - CINEAI</title>
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6351562966547292"
-       crossorigin="anonymous"></script>
+  {% set ep_label = ("Tập " ~ (current_episode.episode_number|int if current_episode.episode_number == (current_episode.episode_number|int) else current_episode.episode_number)) if current_episode else "Bản chính" %}
+  <title>{{ movie.title_vi }} - {{ ep_label }} | CineAI</title>
+  <meta name="description" content="{{ (movie.description or (movie.title_vi ~ ' - ' ~ ep_label))[:160] }}" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="video.other" />
+  <meta property="og:title" content="{{ movie.title_vi }} - {{ ep_label }}" />
+  <meta property="og:description" content="{{ (movie.description or 'Xem ngay trên CineAI.')[:200] }}" />
+  <meta property="og:url" content="{{ request.url }}" />
+  <meta property="og:image" content="{{ (current_episode.thumbnail_url if current_episode and current_episode.thumbnail_url else movie.poster_url) or '' }}" />
+  {% if current_episode and current_episode.video_url %}
+    <meta property="og:video" content="{{ current_episode.video_url }}" />
+  {% endif %}
+
+  <!-- Structured Data: Schema.org VideoObject -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    "name": {{ (movie.title_vi ~ " - " ~ ep_label)|tojson }},
+    "description": {{ (movie.description or movie.title_vi)|tojson }},
+    "thumbnailUrl": [
+      {{ ((current_episode.thumbnail_url if current_episode and current_episode.thumbnail_url else movie.poster_url) or "")|tojson }}
+    ],
+    "uploadDate": {{ ((current_episode.created_at.isoformat() if current_episode and current_episode.created_at else (movie.published_at.isoformat() if movie.published_at else "")))|tojson }},
+    {% if current_episode and current_episode.duration_sec %}
+    "duration": "PT{{ current_episode.duration_sec }}S",
+    {% endif %}
+    {% if current_episode and current_episode.video_url %}
+    "contentUrl": {{ current_episode.video_url|tojson }},
+    {% endif %}
+    "interactionStatistic": {
+      "@type": "InteractionCounter",
+      "interactionType": { "@type": "WatchAction" },
+      "userInteractionCount": {{ movie.views_count or 0 }}
+    }
+  }
+  </script>
+
   <style>
     :root {
-      --bg: #07090e;
-      --surface: #111622;
-      --surface-2: #182030;
-      --text: #f3f6fb;
-      --muted: #9aa5b8;
-      --accent: #f5b400;
-      --heading: #ff7b29;
-      --badge: rgba(126, 86, 58, 0.92);
-      --border: rgba(255, 255, 255, 0.08);
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-2: #1b2434;
+      --text: #eef2f7;
+      --muted: #9aa7bd;
+      --accent: #3b82f6;
+      --border: #263247;
+      --success: #10b981;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; }
     body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      line-height: 1.5;
     }
     a { color: inherit; text-decoration: none; }
     .topbar {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 20px; border-bottom: 1px solid var(--border);
-      background: rgba(10, 14, 22, 0.92); position: sticky; top: 0; z-index: 20;
-      backdrop-filter: blur(8px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
     }
-    .brand { font-weight: 800; letter-spacing: 0.06em; color: var(--accent); font-size: 20px; }
-    .nav-actions { display: flex; gap: 10px; align-items: center; font-size: 13.5px; }
-    .btn {
-      padding: 7px 13px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--text); font-weight: 600;
+    .container { max-width: 1280px; margin: 0 auto; padding: 16px; }
+    .watch-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 2.3fr) minmax(280px, 1fr);
+      gap: 18px;
+      align-items: start;
     }
-    .btn-gold { background: var(--accent); color: #111; border: none; }
-    .container { max-width: 1320px; margin: 0 auto; padding: 24px 20px 60px; }
-    .watch-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; align-items: start; }
+    @media (max-width: 900px) {
+      .watch-layout { grid-template-columns: 1fr; }
+    }
+
+    /* Player */
     .player-box {
-      background: #000; border-radius: 12px; overflow: hidden;
-      border: 1px solid var(--border); aspect-ratio: 16 / 9; position: relative;
+      position: relative;
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
     }
-    .player-box video, .player-box iframe { width: 100%; height: 100%; border: 0; display: block; }
-    .empty-player {
-      height: 100%; display: flex; flex-direction: column; align-items: center;
-      justify-content: center; gap: 8px; color: var(--muted); padding: 20px; text-align: center;
+    video { width: 100%; max-height: 72vh; display: block; background: #000; }
+    .next-ep-overlay {
+      position: absolute;
+      right: 16px;
+      bottom: 64px;
+      background: rgba(19, 26, 38, 0.95);
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: none;
+      z-index: 20;
+      max-width: 300px;
     }
-    .meta-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 12px; padding: 18px; margin-top: 16px;
+    .next-ep-overlay.active { display: block; }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
     }
-    .meta-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-    .movie-title { font-size: 22px; font-weight: 800; }
-    .badge { background: var(--badge); color: #fff; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; }
-    .meta-sub { color: var(--muted); font-size: 13.5px; display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
-    .movie-desc { color: var(--muted); font-size: 14px; line-height: 1.5; }
-    .stars { color: var(--accent); }
-    .ep-section { margin-top: 20px; }
-    .ep-heading { font-size: 15px; font-weight: 700; margin-bottom: 12px; color: var(--heading); }
-    .ep-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    select, button {
+      padding: 8px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .btn-accent { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+    /* Info & Rating */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 14px;
+    }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .star-group { display: inline-flex; gap: 6px; align-items: center; }
+    .star-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #fbbf24;
+      font-size: 1.15rem;
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
+    .star-btn.selected { background: rgba(245, 158, 11, 0.25); border-color: #fbbf24; }
+
+    /* Episode List */
+    .ep-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
     .ep-btn {
-      padding: 8px 14px; border-radius: 8px; background: var(--surface-2);
-      border: 1px solid var(--border); font-size: 13px; font-weight: 600;
+      display: block;
+      text-align: center;
+      padding: 8px 6px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.86rem;
     }
-    .ep-btn:hover { border-color: var(--accent); }
-    .ep-btn.active { background: var(--accent); color: #111; border-color: var(--accent); }
-    .side-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-    .side-title { font-size: 16px; font-weight: 800; text-transform: uppercase; margin-bottom: 14px; }
-    .side-list { display: flex; flex-direction: column; gap: 12px; }
-    .side-item { display: flex; gap: 11px; align-items: center; }
-    .side-item img { width: 56px; height: 76px; object-fit: cover; border-radius: 6px; background: var(--surface-2); flex-shrink: 0; }
-    .side-name { font-size: 13.5px; font-weight: 700; margin-bottom: 3px; }
-    .side-badge { display: inline-block; background: var(--badge); font-size: 11px; padding: 2px 7px; border-radius: 5px; }
-    @media (max-width: 980px) { .watch-layout { grid-template-columns: 1fr; } }
+    .ep-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+    .ep-btn.watched { border-color: var(--success); }
   </style>
 </head>
 <body>
   <header class="topbar">
-    <a href="{{ url_for('index') }}" class="brand">CINEAI</a>
-    <div class="nav-actions">
-      <a href="{{ url_for('index') }}" class="btn">Trang chủ</a>
-      {% if is_admin %}
-        <a href="{{ url_for('admin', edit=movie.id) }}" class="btn btn-gold">Sửa phim / Thêm tập</a>
+    <a href="{{ url_for('index') }}" style="font-weight:700;">← Trang chủ CineAI</a>
+    <div style="display:flex;gap:12px;">
+      {% if current_user and current_user.is_authenticated %}
+        <a href="{{ url_for('account_page') }}">Tài khoản</a>
+      {% else %}
+        <a href="{{ url_for('login') }}">Đăng nhập</a>
       {% endif %}
     </div>
   </header>
-
-  {% set play_url = (active_episode.stream_url if active_episode and active_episode.stream_url else movie.video_url) or '' %}
-  {% set yt_id = extract_youtube_id(play_url) if play_url else '' %}
 
   <main class="container">
     <div class="watch-layout">
       <div>
         <div class="player-box">
-          {% if yt_id %}
-            <iframe src="https://www.youtube.com/embed/{{ yt_id }}?autoplay=1" allowfullscreen allow="autoplay; encrypted-media; fullscreen"></iframe>
-          {% elif play_url and (".mp4" in play_url or ".webm" in play_url or ".m3u8" in play_url) %}
-            <video controls autoplay playsinline src="{{ play_url }}"></video>
-          {% elif play_url %}
-            <iframe src="{{ play_url }}" allowfullscreen allow="autoplay; fullscreen"></iframe>
-          {% else %}
-            <div class="empty-player">
-              <strong>Chưa có link phát video</strong>
-              <span>Vào trang Admin để gắn link video hoặc thêm tập cho phim này.</span>
+          <video
+            id="videoPlayer"
+            controls
+            preload="metadata"
+            playsinline
+            poster="{{ (current_episode.thumbnail_url if current_episode and current_episode.thumbnail_url else movie.poster_url) or '' }}"
+          >
+            {% if current_episode and current_episode.video_url %}
+              <source id="mainVideoSource" src="{{ current_episode.video_url }}" type="video/mp4" />
+            {% endif %}
+            {% if current_episode and current_episode.subtitle_url %}
+              <track id="subTrackVi" kind="subtitles" label="Tiếng Việt" srclang="vi" src="{{ current_episode.subtitle_url }}" default />
+            {% endif %}
+          </video>
+
+          <div id="nextEpOverlay" class="next-ep-overlay">
+            <div style="font-weight:700;font-size:0.92rem;">Tự động chuyển tập sau <span id="nextEpCountdown">5</span>s</div>
+            <div class="muted" id="nextEpLabel" style="margin:4px 0 8px;"></div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn-accent" id="playNextNowBtn">Chuyển ngay</button>
+              <button type="button" id="cancelNextBtn">Hủy</button>
             </div>
-          {% endif %}
+          </div>
         </div>
 
-        <div class="meta-card">
-          <div class="meta-head">
-            <h1 class="movie-title">
-              {{ movie.title }}
-              {% if active_episode %}
-                <span style="color: var(--accent); font-size: 17px;">— {{ active_episode.title or ("Tập " ~ active_episode.ep_number) }}</span>
-              {% endif %}
-            </h1>
-            <span class="badge">{{ movie.badge_text }}</span>
+        <div class="controls-bar">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <label for="qualitySelect" class="muted">Chất lượng:</label>
+            <select id="qualitySelect">
+              <option value="default" selected>Mặc định (Auto)</option>
+              {% for q_label, q_url in (qualities_map or {}).items() %}
+                <option value="{{ q_url }}">{{ q_label }}</option>
+              {% endfor %}
+            </select>
+
+            <label for="subtitleSelect" class="muted">Phụ đề:</label>
+            <select id="subtitleSelect">
+              <option value="on" selected>Bật phụ đề</option>
+              <option value="off">Tắt phụ đề</option>
+            </select>
           </div>
 
-          <div class="meta-sub">
-            <span>Thể loại: <strong>{{ movie.genre or "Tổng hợp" }}</strong></span>
-            <span>Năm: <strong>{{ movie.release_year or 2026 }}</strong></span>
-            <span>Lượt xem: <strong>{{ movie.views or 0 }}</strong></span>
-            {% set stars = movie.rating or 5 %}
-            <span class="stars">{{ "★" * stars }}{{ "☆" * (5 - stars) }}</span>
-          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.88rem;cursor:pointer;">
+            <input type="checkbox" id="autoNextToggle" checked />
+            Tự chuyển tập tiếp theo
+          </label>
+        </div>
 
-          {% if movie.description %}
-            <p class="movie-desc">{{ movie.description }}</p>
+        <!-- Tách rõ Tên phim / Tập / Tên gốc / Mô tả -->
+        <section class="card">
+          <h1 style="margin:0 0 4px;font-size:1.35rem;">{{ movie.title_vi }} — {{ ep_label }}{% if current_episode and current_episode.title %}: {{ current_episode.title }}{% endif %}</h1>
+          {% if movie.title_en %}
+            <div class="muted" style="margin-bottom:8px;">Tên gốc: {{ movie.title_en }}</div>
           {% endif %}
+          <div class="muted" style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px;">
+            <span>Quốc gia: <strong>{{ movie.country or 'Đang cập nhật' }}</strong></span>
+            <span>Năm: <strong>{{ movie.release_year or '—' }}</strong></span>
+            <span>Trạng thái: <strong>{% if movie.status == 'completed' %}Trọn bộ{% else %}Đang chiếu{% endif %}</strong></span>
+            <span>Lượt xem: <strong>{{ movie.views_count or 0 }}</strong></span>
+          </div>
+          <p style="margin:0;">{{ movie.description or "Chưa có mô tả chi tiết cho phim này." }}</p>
 
-          <div class="ep-section">
-            <div class="ep-heading">Danh sách tập ({{ movie.episodes|length }} tập)</div>
-            <div class="ep-grid">
-              {% for ep in movie.episodes %}
-                <a href="{{ url_for('watch_slug', slug=movie.slug or movie.id, ep=ep.ep_number) }}"
-                   class="ep-btn {% if active_episode and active_episode.ep_number == ep.ep_number %}active{% endif %}">
-                  {{ ep.title or ("Tập " ~ ep.ep_number) }}
-                </a>
-              {% else %}
-                <span style="color: var(--muted); font-size: 13px;">Đang phát link chính của phim.</span>
+          <!-- Đánh giá sao thật -->
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;">
+            <div>
+              <strong>Điểm đánh giá:</strong>
+              <span id="avgRatingText">★ {{ "%.1f"|format(movie.rating_avg or 0) }}/5</span>
+              <span class="muted" id="ratingCountText">({{ movie.rating_count or 0 }} lượt đánh giá)</span>
+            </div>
+            <div class="star-group" id="starRatingGroup" data-user-rating="{{ user_rating or 0 }}">
+              {% for s in range(1, 6) %}
+                <button type="button" class="star-btn {% if (user_rating or 0) >= s %}selected{% endif %}" data-star="{{ s }}" aria-label="Đánh giá {{ s }} sao">★</button>
               {% endfor %}
             </div>
           </div>
-        </div>
+        </section>
       </div>
 
-      <aside class="side-box">
-        <h2 class="side-title">Đề xuất cho bạn</h2>
-        <div class="side-list">
-          {% for item in related_movies %}
-            <a href="{{ url_for('watch_slug', slug=item.slug or item.id) }}" class="side-item">
-              <img src="{{ item.poster_url or item.banner_url or '' }}" alt="{{ item.title }}" loading="lazy" onerror="this.style.display='none'" />
-              <div>
-                <div class="side-name">{{ item.title }}</div>
-                <span class="side-badge">{{ item.badge_text }}</span>
-              </div>
+      <!-- Danh sách tập -->
+      <aside class="card" style="margin-top:0;">
+        <h2 style="margin:0 0 10px;font-size:1.05rem;">Danh sách tập ({{ episodes|length }})</h2>
+        <div class="ep-list">
+          {% for ep in episodes %}
+            {% set is_current = current_episode and ep.id == current_episode.id %}
+            {% set is_watched = ep.id in (watched_episode_ids or []) %}
+            <a
+              class="ep-btn {% if is_current %}active{% endif %} {% if is_watched and not is_current %}watched{% endif %}"
+              href="{{ url_for('watch_movie', slug=movie.slug, ep=ep.episode_number) }}"
+            >
+              Tập {{ ep.episode_number|int if ep.episode_number == (ep.episode_number|int) else ep.episode_number }}
             </a>
           {% endfor %}
         </div>
       </aside>
     </div>
   </main>
+
+  <script>
+    (function () {
+      const video = document.getElementById("videoPlayer");
+      const qualitySelect = document.getElementById("qualitySelect");
+      const subtitleSelect = document.getElementById("subtitleSelect");
+      const autoNextToggle = document.getElementById("autoNextToggle");
+      const nextOverlay = document.getElementById("nextEpOverlay");
+      const nextCountdownEl = document.getElementById("nextEpCountdown");
+      const nextLabelEl = document.getElementById("nextEpLabel");
+      const playNextNowBtn = document.getElementById("playNextNowBtn");
+      const cancelNextBtn = document.getElementById("cancelNextBtn");
+
+      const movieId = {{ movie.id }};
+      const episodeId = {{ current_episode.id if current_episode else "null" }};
+      const defaultVideoUrl = {{ (current_episode.video_url if current_episode else "")|tojson }};
+      const initialSavedPos = {{ (saved_position_sec or request.args.get("t", 0)|int)|int }};
+      const nextEpisodeUrl = {{ (next_episode_url or "")|tojson }};
+      const nextEpisodeTitle = {{ (next_episode_label or "")|tojson }};
+
+      let countdownTimer = null;
+      let countdownCanceled = false;
+      let lastSentPos = -1;
+
+      // 1. Khôi phục vị trí đang xem khi metadata sẵn sàng
+      video.addEventListener("loadedmetadata", () => {
+        if (initialSavedPos > 5 && video.duration && initialSavedPos < video.duration * 0.95) {
+          video.currentTime = initialSavedPos;
+        }
+      });
+
+      // 2. Gửi tiến độ xem định kỳ lên server + lưu localStorage dự phòng
+      async function sendProgress(force = false) {
+        if (!video.duration || isNaN(video.duration)) return;
+        const pos = Math.floor(video.currentTime || 0);
+        const dur = Math.floor(video.duration || 0);
+        if (!force && Math.abs(pos - lastSentPos) < 10) return;
+        lastSentPos = pos;
+
+        try {
+          localStorage.setItem(`cineai_pos_${movieId}_${episodeId || 0}`, String(pos));
+        } catch (e) {}
+
+        try {
+          await fetch("/api/watch/progress", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              movie_id: movieId,
+              episode_id: episodeId,
+              position_sec: pos,
+              duration_sec: dur
+            })
+          });
+        } catch (e) {}
+      }
+
+      video.addEventListener("timeupdate", () => sendProgress(false));
+      video.addEventListener("pause", () => sendProgress(true));
+      window.addEventListener("beforeunload", () => sendProgress(true));
+
+      // 3. Chuyển chất lượng giữ nguyên giây hiện tại
+      qualitySelect.addEventListener("change", () => {
+        const chosen = qualitySelect.value;
+        const targetUrl = chosen === "default" ? defaultVideoUrl : chosen;
+        if (!targetUrl) return;
+        const resumeAt = video.currentTime || 0;
+        const wasPaused = video.paused;
+        video.src = targetUrl;
+        video.load();
+        video.addEventListener("loadedmetadata", function onMetaOnce() {
+          video.removeEventListener("loadedmetadata", onMetaOnce);
+          video.currentTime = resumeAt;
+          if (!wasPaused) video.play().catch(() => {});
+        });
+      });
+
+      // 4. Bật/tắt phụ đề
+      subtitleSelect.addEventListener("change", () => {
+        const mode = subtitleSelect.value === "on" ? "showing" : "hidden";
+        for (let i = 0; i < video.textTracks.length; i++) {
+          video.textTracks[i].mode = mode;
+        }
+      });
+
+      // 5. Tự chuyển tập khi hết phim
+      function goNextEpisode() {
+        if (nextEpisodeUrl) {
+          window.location.href = nextEpisodeUrl;
+        }
+      }
+
+      video.addEventListener("ended", () => {
+        sendProgress(true);
+        if (!autoNextToggle.checked || !nextEpisodeUrl || countdownCanceled) return;
+        let sec = 5;
+        nextCountdownEl.textContent = String(sec);
+        nextLabelEl.textContent = nextEpisodeTitle || "Tập tiếp theo";
+        nextOverlay.classList.add("active");
+
+        countdownTimer = setInterval(() => {
+          sec -= 1;
+          nextCountdownEl.textContent = String(Math.max(sec, 0));
+          if (sec <= 0) {
+            clearInterval(countdownTimer);
+            goNextEpisode();
+          }
+        }, 1000);
+      });
+
+      playNextNowBtn.addEventListener("click", () => {
+        clearInterval(countdownTimer);
+        goNextEpisode();
+      });
+
+      cancelNextBtn.addEventListener("click", () => {
+        clearInterval(countdownTimer);
+        countdownCanceled = true;
+        nextOverlay.classList.remove("active");
+      });
+
+      // 6. Đánh giá sao thật qua API
+      const starBtns = document.querySelectorAll("#starRatingGroup .star-btn");
+      starBtns.forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const stars = Number(btn.dataset.star || 0);
+          if (!stars) return;
+          try {
+            const res = await fetch(`/api/movies/${movieId}/rate`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ stars })
+            });
+            if (res.status === 401) {
+              alert("Vui lòng đăng nhập để đánh giá sao.");
+              return;
+            }
+            const data = await res.json();
+            if (res.ok && data.ok) {
+              document.getElementById("avgRatingText").textContent = `★ ${Number(data.rating_avg || 0).toFixed(1)}/5`;
+              document.getElementById("ratingCountText").textContent = `(${data.rating_count || 0} lượt đánh giá)`;
+              starBtns.forEach((b) => {
+                b.classList.toggle("selected", Number(b.dataset.star) <= stars);
+              });
+            }
+          } catch (e) {}
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
