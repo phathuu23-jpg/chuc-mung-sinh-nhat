@@ -3,336 +3,518 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin Quản Lý Phim - CINEAI</title>
+  <title>Quản lý Phim & Tập | CineAI Admin</title>
   <style>
     :root {
-      --bg: #090c12;
-      --card: #121826;
-      --card-2: #182133;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #f5b400;
-      --green: #16a34a;
-      --red: #dc2626;
-      --border: rgba(255,255,255,0.1);
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-2: #1b2434;
+      --text: #eef2f7;
+      --muted: #9aa7bd;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --border: #263247;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; }
-    .wrap { max-width: 1360px; margin: 0 auto; padding: 24px 20px 60px; }
-    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    a { color: inherit; text-decoration: none; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .nav-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .container { max-width: 1320px; margin: 0 auto; padding: 18px; }
+
+    .flash-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+    .flash-item {
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      font-size: 0.92rem;
+    }
+    .flash-success { border-color: rgba(16, 185, 129, 0.5); color: #6ee7b7; }
+    .flash-error { border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+    .flash-info { border-color: rgba(59, 130, 246, 0.5); color: #93c5fd; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    .card-title { margin: 0 0 12px; font-size: 1.1rem; font-weight: 700; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-full { grid-column: 1 / -1; }
+    label { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    textarea { min-height: 76px; resize: vertical; }
+
     .btn {
-      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--card-2); color: var(--text); font-weight: 600; cursor: pointer;
-      text-decoration: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px;
+      padding: 8px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
-    .btn-gold { background: var(--accent); color: #111; border: none; }
-    .btn-green { background: var(--green); color: #fff; border: none; }
-    .btn-red { background: rgba(220,38,38,0.18); color: #fca5a5; border-color: rgba(220,38,38,0.4); }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+    .btn-sm { padding: 5px 9px; font-size: 0.8rem; }
 
-    .msg-box { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; }
-    .msg-success { background: rgba(22,163,74,0.18); border: 1px solid rgba(22,163,74,0.45); color: #86efac; }
-    .msg-error { background: rgba(220,38,38,0.18); border: 1px solid rgba(220,38,38,0.45); color: #fca5a5; }
-    .msg-info { background: rgba(59,130,246,0.18); border: 1px solid rgba(59,130,246,0.45); color: #93c5fd; }
+    .schedule-box { display: none; }
+    .schedule-box.active { display: flex; }
 
-    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 24px; }
-    .panel-title { font-size: 17px; font-weight: 700; margin-bottom: 16px; }
-    .form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-    .field { display: flex; flex-direction: column; gap: 6px; }
-    .field.span-2 { grid-column: span 2; }
-    .field.span-4 { grid-column: span 4; }
-    label { font-size: 12px; color: var(--muted); font-weight: 600; }
-    input[type="text"], input[type="number"], textarea, select {
-      background: var(--card-2); border: 1px solid var(--border); color: var(--text);
-      border-radius: 8px; padding: 9px 11px; font-size: 14px; width: 100%;
+    /* Bulk & Table */
+    .bulk-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border-radius: 10px;
+      border: 1px solid var(--border);
     }
-    textarea { min-height: 72px; font-family: monospace; font-size: 12.5px; }
-    .checks { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding-top: 4px; }
-    .check-item { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
-
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    th, td { padding: 11px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-    th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
-    .mini-thumb { width: 42px; height: 58px; object-fit: cover; border-radius: 5px; background: var(--card-2); }
-    .quick-form { display: inline-flex; align-items: center; gap: 6px; }
-    .quick-form input[type="number"] { width: 68px; padding: 6px 8px; font-size: 13px; }
-    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-
-    .sub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-    .hf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 14px; }
-    .hf-card { background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-
-    @media (max-width: 900px) {
-      .form-grid, .sub-grid { grid-template-columns: 1fr; }
-      .field.span-2, .field.span-4 { grid-column: span 1; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
     }
+    th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.4px; }
+    .poster-mini {
+      width: 44px;
+      height: 62px;
+      object-fit: cover;
+      border-radius: 6px;
+      background: var(--surface-2);
+      display: block;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+    }
+    .pill-published { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
+    .pill-draft { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+    .pill-scheduled { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.4); }
+
+    .drawer-panel {
+      display: none;
+      margin-top: 8px;
+      padding: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .drawer-panel.open { display: block; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="top">
-      <h1>Quản Lý Phim &amp; Cập Nhật Tập Nhanh</h1>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <a href="{{ url_for('index') }}" class="btn">Trang chủ</a>
-        <a href="{{ url_for('ai_studio') }}" class="btn">AI Studio</a>
-        {% if editing_movie %}
-          <a href="{{ url_for('admin') }}" class="btn">+ Đăng phim mới</a>
-        {% endif %}
-        <a href="{{ url_for('logout') }}" class="btn btn-red">Đăng xuất</a>
-      </div>
+  <header class="topbar">
+    <div style="font-weight:700;">CineAI Admin — Quản lý Phim & Tập</div>
+    <div class="nav-group">
+      <a class="btn btn-sm" href="{{ url_for('admin_bp.dashboard') }}">Dashboard</a>
+      <a class="btn btn-sm" href="{{ url_for('admin_bp.security_2fa') }}">Bảo mật 2FA</a>
+      {% if current_user.is_admin %}
+        <a class="btn btn-sm" href="{{ url_for('admin_bp.manage_users') }}">Người dùng & Quyền</a>
+      {% endif %}
+      <a class="btn btn-sm" href="{{ url_for('index') }}" target="_blank">Xem trang chủ ↗</a>
+      <form method="post" action="{{ url_for('admin_bp.portal_logout') }}" style="margin:0;">
+        <button type="submit" class="btn btn-sm btn-danger">Đăng xuất</button>
+      </form>
     </div>
+  </header>
 
-    {% if error %}
-      <div class="msg-box msg-error">{{ error }}</div>
-    {% endif %}
-    {% if success %}
-      <div class="msg-box msg-success">{{ success }}</div>
-    {% endif %}
+  <main class="container">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
-        {% for cat, msg in messages %}
-          <div class="msg-box msg-{{ cat }}">{{ msg }}</div>
-        {% endfor %}
+        <div class="flash-list">
+          {% for cat, msg in messages %}
+            <div class="flash-item flash-{{ cat if cat in ['success', 'error', 'info'] else 'info' }}">{{ msg }}</div>
+          {% endfor %}
+        </div>
       {% endif %}
     {% endwith %}
 
-    <form method="POST" enctype="multipart/form-data" class="panel">
-      <div class="panel-title">
-        {{ "Chỉnh sửa phim: " ~ editing_movie.title if editing_movie else "Đăng phim mới" }}
-      </div>
-      <input type="hidden" name="action" value="save_movie" />
-      <input type="hidden" name="movie_id" value="{{ editing_movie.id if editing_movie else '' }}" />
-      <input type="hidden" name="audio_tags_text" value="{{ editing_movie.audio_tags if editing_movie else 'Vietsub' }}" />
+    <!-- Form thêm phim mới -->
+    <section class="card">
+      <h1 class="card-title">Thêm phim mới</h1>
+      <form method="post" action="{{ url_for('admin_bp.manage_movies') }}" enctype="multipart/form-data">
+        <div class="form-grid">
+          <div class="field">
+            <label for="createTitleVi">Tên phim (Tiếng Việt) *</label>
+            <input id="createTitleVi" type="text" name="title_vi" required placeholder="VD: Bẫy Ngọt Ngào" />
+          </div>
 
-      <div class="form-grid">
-        <div class="field span-2">
-          <label>Tên phim *</label>
-          <input type="text" name="title" required value="{{ editing_movie.title if editing_movie else '' }}" placeholder="Ví dụ: Vân Sơ Lệnh 2026" />
-        </div>
-        <div class="field">
-          <label>Thể loại</label>
-          <input type="text" name="genre" value="{{ editing_movie.genre if editing_movie else 'Tổng hợp' }}" placeholder="Phim bộ, Hoạt hình, AI..." />
-        </div>
-        <div class="field">
-          <label>Năm phát hành</label>
-          <input type="number" name="release_year" value="{{ editing_movie.release_year if editing_movie else 2026 }}" />
-        </div>
+          <div class="field">
+            <label for="createTitleEn">Tên gốc / Tiếng Anh</label>
+            <input id="createTitleEn" type="text" name="title_en" placeholder="VD: Sweet Trap" />
+          </div>
 
-        <div class="field">
-          <label>Tập hiện tại</label>
-          <input type="number" name="current_ep" min="1" value="{{ editing_movie.current_ep if editing_movie else 1 }}" />
-        </div>
-        <div class="field">
-          <label>Tổng tập (0 = đang chiếu)</label>
-          <input type="number" name="total_ep" min="0" value="{{ editing_movie.total_ep if editing_movie else 0 }}" />
-        </div>
-        <div class="field">
-          <label>Số sao BXH (1 - 5)</label>
-          <select name="rating">
-            {% set cur_rating = editing_movie.rating if editing_movie else 5 %}
-            {% for s in [5, 4, 3, 2, 1] %}
-              <option value="{{ s }}" {% if cur_rating == s %}selected{% endif %}>{{ s }} sao</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="field">
-          <label>Thứ tự BXH (số nhỏ lên đầu)</label>
-          <input type="number" name="rank_order" value="{{ editing_movie.rank_order if editing_movie else 999 }}" />
-        </div>
+          <div class="field">
+            <label for="createSlug">Slug URL (tự tạo từ tên phim)</label>
+            <div style="display:flex;gap:6px;">
+              <input id="createSlug" type="text" name="slug" placeholder="tu-dong-tao-slug" />
+              <button type="button" class="btn btn-sm" id="autoSlugBtn">Tạo slug</button>
+            </div>
+          </div>
 
-        <div class="field span-2">
-          <label>Link Video / Embed (http/https)</label>
-          <input type="text" name="video_url" value="{{ editing_movie.video_url if editing_movie else '' }}" placeholder="https://.../video.mp4 hoặc link embed/YouTube" />
-        </div>
-        <div class="field span-2">
-          <label>Upload file video {% if is_cloud_ready %}(Cloudinary sẵn sàng){% else %}(cần cấu hình Cloudinary){% endif %}</label>
-          <input type="file" name="video_file" accept="video/*" />
-        </div>
+          <div class="field">
+            <label for="createPublishStatus">Trạng thái xuất bản</label>
+            <select id="createPublishStatus" name="publish_status">
+              <option value="published" selected>Xuất bản ngay</option>
+              <option value="draft">Lưu nháp (Draft)</option>
+              <option value="scheduled">Hẹn giờ đăng (Scheduled)</option>
+            </select>
+          </div>
 
-        <div class="field span-2">
-          <label>Link Poster dọc (Phim mới cập nhật / BXH)</label>
-          <input type="text" name="poster_url" value="{{ editing_movie.poster_url if editing_movie else '' }}" placeholder="https://.../poster.jpg" />
-        </div>
-        <div class="field">
-          <label>Link Banner ngang (Mục Đề xuất)</label>
-          <input type="text" name="banner_url" value="{{ editing_movie.banner_url if editing_movie else '' }}" placeholder="Bỏ trống sẽ lấy Poster" />
-        </div>
-        <div class="field">
-          <label>Upload file ảnh Poster</label>
-          <input type="file" name="poster_file" accept="image/*" />
-        </div>
+          <div id="createScheduleBox" class="field schedule-box">
+            <label for="createPublishedAt">Thời điểm hẹn giờ đăng (Giờ VN)</label>
+            <input id="createPublishedAt" type="datetime-local" name="published_at" />
+          </div>
 
-        <div class="field span-2">
-          <label>Bản dịch / Âm thanh</label>
-          {% set current_tags = editing_movie.audio_tags if editing_movie else 'Vietsub' %}
-          <div class="checks">
-            {% for tag in ["Vietsub", "Thuyết Minh", "Lồng Tiếng"] %}
-              <label class="check-item">
-                <input type="checkbox" name="audio_tags" value="{{ tag }}" {% if tag in current_tags %}checked{% endif %} />
-                {{ tag }}
-              </label>
-            {% endfor %}
+          <div class="field">
+            <label for="createCategory">Thể loại</label>
+            <input id="createCategory" type="text" name="category" value="tong-hop-review" />
+          </div>
+
+          <div class="field">
+            <label for="createYear">Năm phát hành</label>
+            <input id="createYear" type="number" name="release_year" value="2026" min="1950" max="2035" />
+          </div>
+
+          <div class="field">
+            <label for="createCountry">Quốc gia</label>
+            <input id="createCountry" type="text" name="country" value="Việt Nam" />
+          </div>
+
+          <div class="field">
+            <label for="createStatus">Trạng thái chiếu</label>
+            <select id="createStatus" name="status">
+              <option value="ongoing" selected>Đang chiếu</option>
+              <option value="completed">Trọn bộ</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="createPosterUrl">Link Poster (hoặc upload bên cạnh)</label>
+            <input id="createPosterUrl" type="url" name="poster_url" placeholder="https://res.cloudinary.com/..." />
+          </div>
+
+          <div class="field">
+            <label for="createPosterFile">Upload ảnh Poster</label>
+            <input id="createPosterFile" type="file" name="poster_file" accept="image/*" />
+          </div>
+
+          <div class="field">
+            <label for="initEpNum">Tập đầu tiên (tùy chọn)</label>
+            <input id="initEpNum" type="number" step="0.5" name="initial_episode_number" placeholder="1" />
+          </div>
+
+          <div class="field">
+            <label for="initVideoUrl">Link Video tập đầu (hoặc upload bên cạnh)</label>
+            <input id="initVideoUrl" type="url" name="initial_video_url" placeholder="https://..." />
+          </div>
+
+          <div class="field">
+            <label for="initVideoFile">Upload Video tập đầu</label>
+            <input id="initVideoFile" type="file" name="initial_video_file" accept="video/*" />
+          </div>
+
+          <div class="field field-full">
+            <label for="createDesc">Mô tả ngắn</label>
+            <textarea id="createDesc" name="description" placeholder="Tóm tắt nội dung phim..."></textarea>
           </div>
         </div>
-        <div class="field span-2">
-          <label>Hiển thị trang chủ</label>
-          <div class="checks">
-            <label class="check-item">
-              <input type="checkbox" name="is_recommended" {% if editing_movie and editing_movie.is_recommended %}checked{% endif %} />
-              Đưa vào <strong>ĐỀ XUẤT</strong>
-            </label>
-            <label class="check-item">
-              <input type="checkbox" name="is_completed" {% if editing_movie and editing_movie.is_completed %}checked{% endif %} />
-              Đánh dấu <strong>Hoàn Tất</strong>
-            </label>
-          </div>
-        </div>
 
-        <div class="field span-4">
-          <label>Mô tả phim</label>
-          <input type="text" name="description" value="{{ editing_movie.description if editing_movie else '' }}" placeholder="Tóm tắt nội dung ngắn..." />
+        <div style="margin-top:14px;">
+          <button type="submit" class="btn btn-primary">Lưu phim</button>
         </div>
-
-        <div class="field">
-          <label>Thêm nhanh tập số</label>
-          <input type="number" name="new_ep_number" min="1" placeholder="VD: 6" />
-        </div>
-        <div class="field">
-          <label>Tên tập (tuỳ chọn)</label>
-          <input type="text" name="new_ep_title" placeholder="VD: Tập 6" />
-        </div>
-        <div class="field span-2">
-          <label>Link video / embed tập mới</label>
-          <input type="text" name="new_ep_url" placeholder="https://.../tap-6.mp4" />
-        </div>
-
-        <div class="field span-4">
-          <label>Thêm/cập nhật hàng loạt tập (mỗi dòng: <code>so_tap|ten_tap|link_video</code>)</label>
-          <textarea name="bulk_episodes" placeholder="1|Tập 1|https://.../ep1.mp4&#10;2|Tập 2|https://.../ep2.mp4"></textarea>
-        </div>
-
-        <div class="field span-4" style="align-items:flex-start;">
-          <button type="submit" class="btn btn-gold">
-            {{ "Lưu cập nhật phim" if editing_movie else "Đăng phim lên hệ thống" }}
-          </button>
-        </div>
-      </div>
-    </form>
-
-    <div class="panel">
-      <div class="panel-title">Danh sách phim ({{ movies|length }})</div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Poster</th>
-              <th>Tên phim</th>
-              <th>Badge</th>
-              <th>Cập nhật tập nhanh</th>
-              <th>Đề xuất / BXH</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for m in movies %}
-              <tr>
-                <td><img src="{{ m.poster_url or m.banner_url or '' }}" alt="" class="mini-thumb" onerror="this.style.display='none'" /></td>
-                <td>
-                  <a href="{{ url_for('watch_slug', slug=m.slug or m.id) }}"><strong>{{ m.title }}</strong></a><br />
-                  <small style="color:var(--muted);">{{ m.genre or "Tổng hợp" }} • {{ m.release_year or 2026 }} • {{ m.episodes|length }} tập</small>
-                </td>
-                <td><span class="btn" style="padding:4px 9px; font-size:12px;">{{ m.badge_text }}</span></td>
-                <td>
-                  <form method="POST" class="quick-form" style="margin-bottom:6px;">
-                    <input type="hidden" name="action" value="quick_inc" />
-                    <input type="hidden" name="movie_id" value="{{ m.id }}" />
-                    <button type="submit" class="btn btn-green">+1 Tập</button>
-                  </form>
-                  <form method="POST" class="quick-form">
-                    <input type="hidden" name="action" value="quick_set_ep" />
-                    <input type="hidden" name="movie_id" value="{{ m.id }}" />
-                    <input type="number" name="current_ep" min="1" value="{{ m.current_ep or 1 }}" />
-                    <label class="check-item" style="font-size:12px;">
-                      <input type="checkbox" name="mark_completed" value="1" {% if m.is_completed %}checked{% endif %} />
-                      Full
-                    </label>
-                    <button type="submit" class="btn">Lưu</button>
-                  </form>
-                </td>
-                <td style="font-size:12px; color:var(--muted);">
-                  {{ "Đề xuất" if m.is_recommended else "Thường" }}<br />
-                  BXH #{{ m.rank_order or 999 }} ({{ m.rating or 5 }}★)
-                </td>
-                <td>
-                  <div class="actions">
-                    <a href="{{ url_for('admin', edit=m.id) }}" class="btn">Sửa</a>
-                    <form method="POST" onsubmit="return confirm('Xóa phim này?');" style="display:inline;">
-                      <input type="hidden" name="action" value="delete_movie" />
-                      <input type="hidden" name="movie_id" value="{{ m.id }}" />
-                      <button type="submit" class="btn btn-red">Xóa</button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="sub-grid">
-      <form method="POST" class="panel">
-        <div class="panel-title">Tạo clip bằng AI</div>
-        <input type="hidden" name="action" value="generate_ai" />
-        <div class="field" style="margin-bottom:10px;">
-          <label>Tên clip/phim *</label>
-          <input type="text" name="title" required placeholder="Tên clip AI" />
-        </div>
-        <div class="field" style="margin-bottom:10px;">
-          <label>Thể loại</label>
-          <input type="text" name="genre" value="AI Video" />
-        </div>
-        <div class="field" style="margin-bottom:10px;">
-          <label>Prompt mô tả *</label>
-          <textarea name="prompt" required placeholder="Mô tả cảnh quay AI..."></textarea>
-        </div>
-        {% if refined_ai_prompt %}
-          <p style="font-size:12px; color:#86efac; margin-bottom:10px;">Prompt tối ưu: {{ refined_ai_prompt }}</p>
-        {% endif %}
-        <button type="submit" class="btn btn-gold">Tạo &amp; lưu vào kho</button>
       </form>
+    </section>
 
-      <div class="panel">
-        <div class="panel-title">Lấy video từ Hugging Face</div>
-        <form method="POST" style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input type="hidden" name="action" value="fetch_hf" />
-          <input type="text" name="hf_repo" value="{{ hf_repo or (recommended_repos[0] if recommended_repos else '') }}" list="hfRepoList" placeholder="Tên dataset Hugging Face" style="flex:1; min-width:200px;" />
-          <datalist id="hfRepoList">
-            {% for r in recommended_repos or [] %}
-              <option value="{{ r }}"></option>
-            {% endfor %}
-          </datalist>
-          <button type="submit" class="btn btn-gold">Lấy danh sách</button>
-        </form>
+    <!-- Danh sách phim + Xóa / Đổi trạng thái hàng loạt -->
+    <section class="card">
+      <h2 class="card-title">Danh sách phim ({{ movies|length }})</h2>
 
-        {% if hf_items %}
-          <div class="hf-list">
-            {% for item in hf_items %}
-              <form method="POST" class="hf-card">
-                <input type="hidden" name="action" value="import_hf" />
-                <input type="hidden" name="title" value="{{ item.title }}" />
-                <input type="hidden" name="description" value="{{ item.description }}" />
-                <input type="hidden" name="video_url" value="{{ item.video_url }}" />
-                <input type="hidden" name="poster_url" value="{{ item.poster_url or '' }}" />
-                <strong style="font-size:13px;">{{ item.title }}</strong>
-                <small style="color:var(--muted);">{{ item.description or item.video_url }}</small>
-                <button type="submit" class="btn btn-green">Thêm vào kho</button>
-              </form>
-            {% endfor %}
+      <form id="bulkForm" method="post" action="{{ url_for('admin_bp.bulk_movies') }}">
+        <div class="bulk-toolbar">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--text);">
+              <input type="checkbox" id="selectAllMovies" style="width:auto;" />
+              Chọn tất cả
+            </label>
+            <span id="selectedCountLabel" style="font-size:0.85rem;color:var(--muted);">Đã chọn: 0 phim</span>
           </div>
-        {% endif %}
-      </div>
-    </div>
-  </div>
+
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select name="bulk_action" id="bulkActionSelect" style="width:auto;">
+              <option value="">-- Chọn thao tác hàng loạt --</option>
+              <option value="published">Chuyển sang: Xuất bản</option>
+              <option value="draft">Chuyển sang: Nháp</option>
+              <option value="delete">Xóa vĩnh viễn các phim đã chọn</option>
+            </select>
+            <button type="submit" class="btn btn-danger btn-sm" id="bulkSubmitBtn">Áp dụng hàng loạt</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:36px;">Chọn</th>
+                <th style="width:58px;">Poster</th>
+                <th>Tên phim & Slug</th>
+                <th>Trạng thái xuất bản</th>
+                <th>Tập / Lượt xem</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for m in movies %}
+                <tr>
+                  <td>
+                    <input type="checkbox" class="movie-checkbox" name="movie_ids" value="{{ m.id }}" style="width:auto;" />
+                  </td>
+                  <td>
+                    <img class="poster-mini" src="{{ m.poster_url or '/static/img/default-poster.jpg' }}" alt="{{ m.title_vi }}" loading="lazy" />
+                  </td>
+                  <td>
+                    <div style="font-weight:700;">{{ m.title_vi }}</div>
+                    {% if m.title_en %}
+                      <div style="font-size:0.8rem;color:var(--muted);">{{ m.title_en }}</div>
+                    {% endif %}
+                    <div style="font-size:0.78rem;color:#93c5fd;">/watch/{{ m.slug }}</div>
+                  </td>
+                  <td>
+                    {% if m.publish_status == 'published' %}
+                      <span class="pill pill-published">Đã xuất bản</span>
+                    {% elif m.publish_status == 'scheduled' %}
+                      <span class="pill pill-scheduled">Hẹn giờ</span>
+                    {% else %}
+                      <span class="pill pill-draft">Bản nháp</span>
+                    {% endif %}
+                    {% if m.published_at %}
+                      <div style="font-size:0.76rem;color:var(--muted);margin-top:3px;">
+                        {{ m.published_at.strftime('%d/%m/%Y %H:%M') }}
+                      </div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <div>{{ m.episodes|length if m.episodes else 0 }} tập</div>
+                    <div style="font-size:0.8rem;color:var(--muted);">{{ m.views_count or 0 }} lượt xem</div>
+                  </td>
+                  <td>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button type="button" class="btn btn-sm" onclick="toggleDrawer('edit-{{ m.id }}')">Sửa</button>
+                      <button type="button" class="btn btn-sm" onclick="toggleDrawer('ep-{{ m.id }}')">+ Tập</button>
+                    </div>
+
+                    <!-- Form sửa nhanh phim -->
+                    <div id="edit-{{ m.id }}" class="drawer-panel">
+                      <form method="post" action="{{ url_for('admin_bp.edit_movie', movie_id=m.id) }}" enctype="multipart/form-data">
+                        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
+                          <div>
+                            <label>Tên VI</label>
+                            <input type="text" name="title_vi" value="{{ m.title_vi }}" required />
+                          </div>
+                          <div>
+                            <label>Slug</label>
+                            <input type="text" name="slug" value="{{ m.slug }}" />
+                          </div>
+                          <div>
+                            <label>Trạng thái xuất bản</label>
+                            <select name="publish_status">
+                              <option value="published" {% if m.publish_status == 'published' %}selected{% endif %}>Xuất bản</option>
+                              <option value="draft" {% if m.publish_status == 'draft' %}selected{% endif %}>Nháp</option>
+                              <option value="scheduled" {% if m.publish_status == 'scheduled' %}selected{% endif %}>Hẹn giờ</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label>Hẹn giờ (VN)</label>
+                            <input type="datetime-local" name="published_at" />
+                          </div>
+                        </div>
+                        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--text);">
+                            <input type="checkbox" name="regenerate_slug" value="1" style="width:auto;" />
+                            Tạo lại slug từ tên phim
+                          </label>
+                          <button type="submit" class="btn btn-primary btn-sm">Lưu cập nhật</button>
+                        </div>
+                      </form>
+                    </div>
+
+                    <!-- Form thêm tập cho phim -->
+                    <div id="ep-{{ m.id }}" class="drawer-panel">
+                      <form method="post" action="{{ url_for('admin_bp.add_episode', movie_id=m.id) }}" enctype="multipart/form-data">
+                        <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">
+                          <div>
+                            <label>Số tập</label>
+                            <input type="number" step="0.5" name="episode_number" value="{{ (m.episodes|length + 1) if m.episodes else 1 }}" required />
+                          </div>
+                          <div>
+                            <label>Tên tập (tùy chọn)</label>
+                            <input type="text" name="title" placeholder="Tập mới" />
+                          </div>
+                          <div>
+                            <label>Link Video</label>
+                            <input type="url" name="video_url" placeholder="https://..." />
+                          </div>
+                          <div>
+                            <label>Hoặc upload Video</label>
+                            <input type="file" name="video_file" accept="video/*" />
+                          </div>
+                        </div>
+                        <div style="margin-top:8px;">
+                          <button type="submit" class="btn btn-primary btn-sm">Thêm tập</button>
+                        </div>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const titleViInput = document.getElementById("createTitleVi");
+      const slugInput = document.getElementById("createSlug");
+      const autoSlugBtn = document.getElementById("autoSlugBtn");
+      const pubStatusSelect = document.getElementById("createPublishStatus");
+      const scheduleBox = document.getElementById("createScheduleBox");
+
+      function toSlug(str) {
+        return String(str || "")
+          .replace(/đ/g, "d")
+          .replace(/Đ/g, "d")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "phim-moi";
+      }
+
+      titleViInput.addEventListener("input", () => {
+        if (!slugInput.dataset.manualEdited) {
+          slugInput.value = toSlug(titleViInput.value);
+        }
+      });
+
+      slugInput.addEventListener("input", () => {
+        slugInput.dataset.manualEdited = slugInput.value.trim() ? "1" : "";
+      });
+
+      autoSlugBtn.addEventListener("click", () => {
+        slugInput.value = toSlug(titleViInput.value);
+        slugInput.dataset.manualEdited = "";
+      });
+
+      function syncScheduleVisibility() {
+        scheduleBox.classList.toggle("active", pubStatusSelect.value === "scheduled");
+      }
+      pubStatusSelect.addEventListener("change", syncScheduleVisibility);
+      syncScheduleVisibility();
+
+      // Bulk selection
+      const selectAll = document.getElementById("selectAllMovies");
+      const checkboxes = document.querySelectorAll(".movie-checkbox");
+      const countLabel = document.getElementById("selectedCountLabel");
+      const bulkForm = document.getElementById("bulkForm");
+      const bulkActionSelect = document.getElementById("bulkActionSelect");
+
+      function updateSelectedCount() {
+        const checked = document.querySelectorAll(".movie-checkbox:checked").length;
+        countLabel.textContent = `Đã chọn: ${checked} phim`;
+      }
+
+      selectAll.addEventListener("change", () => {
+        checkboxes.forEach((cb) => { cb.checked = selectAll.checked; });
+        updateSelectedCount();
+      });
+
+      checkboxes.forEach((cb) => cb.addEventListener("change", updateSelectedCount));
+
+      bulkForm.addEventListener("submit", (e) => {
+        const checked = document.querySelectorAll(".movie-checkbox:checked").length;
+        const act = bulkActionSelect.value;
+        if (!checked) {
+          e.preventDefault();
+          alert("Vui lòng chọn ít nhất một phim.");
+          return;
+        }
+        if (!act) {
+          e.preventDefault();
+          alert("Vui lòng chọn thao tác hàng loạt.");
+          return;
+        }
+        if (act === "delete") {
+          const ok = confirm(`Bạn có chắc muốn xóa vĩnh viễn ${checked} phim đã chọn?`);
+          if (!ok) e.preventDefault();
+        }
+      });
+    })();
+
+    function toggleDrawer(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("open");
+    }
+  </script>
 </body>
 </html>
