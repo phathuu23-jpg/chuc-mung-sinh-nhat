@@ -3,480 +3,303 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{{ page_title or "CineAI - Xem phim & Kho nội dung trực tuyến" }}</title>
-  <meta name="description" content="{{ page_description or 'Khám phá phim mới, tìm kiếm không dấu nhanh chóng, theo dõi tập mới và xem tiếp liền mạch trên CineAI.' }}" />
-
-  <!-- Open Graph -->
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="{{ page_title or 'CineAI - Xem phim trực tuyến' }}" />
-  <meta property="og:description" content="{{ page_description or 'Kho phim và nội dung trực tuyến cập nhật liên tục.' }}" />
-  <meta property="og:url" content="{{ request.url }}" />
-  {% if og_image %}
-  <meta property="og:image" content="{{ og_image }}" />
-  {% endif %}
-
+  <title>Chúc Mừng Sinh Nhật &amp; Kho Phim</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --surface: #131a26;
-      --surface-2: #1b2434;
-      --text: #eef2f7;
-      --muted: #9aa7bd;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --border: #263247;
-      --success: #10b981;
-      --warning: #f59e0b;
+      --bg: #0f1117;
+      --surface: #181b24;
+      --surface-2: #222634;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #f43f5e;
+      --accent-2: #fb7185;
+      --border: rgba(255, 255, 255, 0.08);
     }
-    * { box-sizing: border-box; }
-    body {
+
+    * {
+      box-sizing: border-box;
       margin: 0;
+      padding: 0;
+    }
+
+    body {
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #1d2233 0%, var(--bg) 55%);
       color: var(--text);
+      min-height: 100vh;
       line-height: 1.5;
     }
-    a { color: inherit; text-decoration: none; }
-    .container { max-width: 1280px; margin: 0 auto; padding: 16px; }
 
-    /* Header */
-    .topbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
-      justify-content: space-between;
-      padding: 14px 16px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    header {
       position: sticky;
       top: 0;
-      z-index: 50;
-    }
-    .brand { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.3px; }
-    .nav-links { display: flex; gap: 14px; align-items: center; font-size: 0.95rem; }
-    .badge-count {
-      background: var(--accent);
-      color: #fff;
-      font-size: 0.75rem;
-      padding: 2px 7px;
-      border-radius: 999px;
-      margin-left: 4px;
-    }
-
-    /* Search & Suggest */
-    .search-box { position: relative; flex: 1; min-width: 240px; max-width: 460px; }
-    .search-input {
-      width: 100%;
-      padding: 10px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 0.95rem;
-      outline: none;
-    }
-    .search-input:focus { border-color: var(--accent); }
-    .suggest-dropdown {
-      position: absolute;
-      top: calc(100% + 6px);
-      left: 0;
-      right: 0;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
-      display: none;
-      z-index: 80;
-      overflow: hidden;
-    }
-    .suggest-dropdown.active { display: block; }
-    .suggest-item {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      padding: 9px 12px;
+      z-index: 20;
+      backdrop-filter: blur(12px);
+      background: rgba(15, 17, 23, 0.82);
       border-bottom: 1px solid var(--border);
     }
-    .suggest-item:last-child { border-bottom: none; }
-    .suggest-item:hover { background: var(--surface-2); }
-    .suggest-thumb {
-      width: 40px;
-      height: 56px;
-      object-fit: cover;
-      border-radius: 6px;
-      background: var(--surface-2);
-      flex-shrink: 0;
-    }
 
-    /* Filter Bar */
-    .filter-panel {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px;
-      background: var(--surface);
-      padding: 14px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      margin: 16px 0;
-    }
-    select, .btn {
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 0.9rem;
-    }
-    .btn-primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-primary:hover { background: var(--accent-hover); }
-    .btn-ghost { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-
-    /* Continue Watching Strip */
-    .section-title {
+    .nav {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin: 22px 0 12px;
-      font-size: 1.1rem;
-      font-weight: 700;
-    }
-    .continue-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-      gap: 12px;
-      margin-bottom: 20px;
-    }
-    .continue-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      display: flex;
-      gap: 10px;
-      align-items: center;
-    }
-    .progress-bar {
-      width: 100%;
-      height: 5px;
-      background: var(--surface-2);
-      border-radius: 999px;
-      overflow: hidden;
-      margin-top: 6px;
-    }
-    .progress-fill { height: 100%; background: var(--accent); }
-
-    /* Movie Grid */
-    .movie-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      height: 64px;
       gap: 16px;
     }
-    .movie-card {
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.1rem;
+      letter-spacing: 0.2px;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), #f59e0b);
+      color: #fff;
+      font-size: 1rem;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    .hero {
+      padding: 48px 0 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .hero h1 {
+      font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    .hero p {
+      color: var(--muted);
+      max-width: 640px;
+      font-size: 0.98rem;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    .pill strong {
+      color: var(--text);
+    }
+
+    .section-title {
+      font-size: 1.2rem;
+      font-weight: 700;
+      margin: 12px 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 18px;
+      padding-bottom: 56px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      transition: transform 0.15s ease, border-color 0.15s ease;
+      transition: transform 0.18s ease, border-color 0.18s ease;
     }
-    .movie-card:hover { transform: translateY(-2px); border-color: var(--accent); }
-    .poster-wrap { position: relative; aspect-ratio: 2 / 3; background: var(--surface-2); overflow: hidden; }
-    .poster-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .status-pill {
-      position: absolute;
-      top: 8px;
-      left: 8px;
-      font-size: 0.72rem;
-      font-weight: 600;
-      padding: 3px 8px;
-      border-radius: 999px;
-      background: rgba(11, 15, 23, 0.82);
-      border: 1px solid var(--border);
-    }
-    .rating-pill {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 3px 7px;
-      border-radius: 999px;
-      background: rgba(245, 158, 11, 0.2);
-      color: #fbbf24;
-      border: 1px solid rgba(245, 158, 11, 0.4);
-    }
-    .movie-body { padding: 11px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
-    .movie-title { font-weight: 700; font-size: 0.96rem; line-height: 1.3; }
-    .movie-sub { color: var(--muted); font-size: 0.8rem; }
-    .movie-meta { margin-top: auto; display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); padding-top: 6px; }
 
-    /* Pagination */
-    .pagination {
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(244, 63, 94, 0.45);
+    }
+
+    .poster {
+      aspect-ratio: 2 / 3;
+      width: 100%;
+      background: var(--surface-2);
       display: flex;
-      justify-content: center;
       align-items: center;
-      gap: 10px;
-      margin: 26px 0 12px;
-      flex-wrap: wrap;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      overflow: hidden;
     }
-    .page-link {
-      padding: 8px 13px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
+
+    .poster img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .card-body {
+      padding: 12px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+
+    .card-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+      line-height: 1.35;
+    }
+
+    .card-sub {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .card-meta {
+      margin-top: auto;
+      padding-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--accent-2);
+    }
+
+    .empty-box {
       background: var(--surface);
-      font-size: 0.9rem;
+      border: 1px dashed rgba(255, 255, 255, 0.18);
+      border-radius: 16px;
+      padding: 40px 24px;
+      text-align: center;
+      color: var(--muted);
+      margin-bottom: 56px;
     }
-    .page-link.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+    .empty-box h2 {
+      color: var(--text);
+      font-size: 1.15rem;
+      margin-bottom: 8px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 20px 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}">CineAI</a>
-
-    <div class="search-box">
-      <input
-        id="liveSearchInput"
-        class="search-input"
-        type="search"
-        name="q"
-        value="{{ filters.q or '' }}"
-        placeholder="Tìm tên phim tiếng Việt, tiếng Anh (không dấu cũng được)..."
-        autocomplete="off"
-      />
-      <div id="suggestDropdown" class="suggest-dropdown" aria-live="polite"></div>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="/">
+        <span class="brand-badge">🎂</span>
+        <span>chuc-mung-sinh-nhat</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/">Trang chủ</a>
+        <a href="/health">Trạng thái hệ thống</a>
+      </nav>
     </div>
-
-    <nav class="nav-links">
-      {% if current_user and current_user.is_authenticated %}
-        <a href="{{ url_for('account_page') }}">
-          Tài khoản
-          {% if unread_notifications_count and unread_notifications_count > 0 %}
-            <span class="badge-count">{{ unread_notifications_count }}</span>
-          {% endif %}
-        </a>
-        <a href="{{ url_for('logout') }}">Đăng xuất</a>
-      {% else %}
-        <a href="{{ url_for('login') }}">Đăng nhập</a>
-      {% endif %}
-    </nav>
   </header>
 
   <main class="container">
-    <!-- Bộ lọc đa tiêu chí -->
-    <form id="filterForm" class="filter-panel" method="get" action="{{ url_for('index') }}">
-      <input type="hidden" name="q" id="hiddenQueryInput" value="{{ filters.q or '' }}" />
-
-      <select name="category" aria-label="Thể loại">
-        <option value="">Tất cả thể loại</option>
-        {% for cat_val, cat_label in categories or [('tong-hop-review', 'Tổng hợp / Review')] %}
-          <option value="{{ cat_val }}" {% if filters.category == cat_val %}selected{% endif %}>{{ cat_label }}</option>
-        {% endfor %}
-      </select>
-
-      <select name="year" aria-label="Năm phát hành">
-        <option value="">Tất cả năm</option>
-        {% for y in years or [2026, 2025, 2024, 2023, 2022] %}
-          <option value="{{ y }}" {% if filters.year|string == y|string %}selected{% endif %}>{{ y }}</option>
-        {% endfor %}
-      </select>
-
-      <select name="country" aria-label="Quốc gia">
-        <option value="">Tất cả quốc gia</option>
-        {% for c in countries or ['Việt Nam', 'Hàn Quốc', 'Trung Quốc', 'Nhật Bản', 'Âu Mỹ'] %}
-          <option value="{{ c }}" {% if filters.country == c %}selected{% endif %}>{{ c }}</option>
-        {% endfor %}
-      </select>
-
-      <select name="status" aria-label="Trạng thái">
-        <option value="">Tất cả trạng thái</option>
-        <option value="ongoing" {% if filters.status == 'ongoing' %}selected{% endif %}>Đang chiếu</option>
-        <option value="completed" {% if filters.status == 'completed' %}selected{% endif %}>Trọn bộ</option>
-      </select>
-
-      <select name="sort" aria-label="Sắp xếp">
-        <option value="newest" {% if filters.sort == 'newest' %}selected{% endif %}>Mới cập nhật</option>
-        <option value="views" {% if filters.sort == 'views' %}selected{% endif %}>Xem nhiều nhất</option>
-        <option value="rating" {% if filters.sort == 'rating' %}selected{% endif %}>Điểm đánh giá cao</option>
-        <option value="title" {% if filters.sort == 'title' %}selected{% endif %}>Tên phim A - Z</option>
-      </select>
-
-      <button type="submit" class="btn btn-primary">Lọc phim</button>
-      <a href="{{ url_for('index') }}" class="btn btn-ghost">Đặt lại</a>
-    </form>
-
-    <!-- Mục Xem tiếp -->
-    {% if continue_watching_items %}
-      <section>
-        <div class="section-title">
-          <span>Xem tiếp</span>
-          {% if current_user and current_user.is_authenticated %}
-            <a href="{{ url_for('account_page') }}" class="movie-sub">Xem toàn bộ lịch sử →</a>
-          {% endif %}
-        </div>
-        <div class="continue-grid">
-          {% for item in continue_watching_items %}
-            {% set pct = ((item.position_sec / item.duration_sec) * 100) if item.duration_sec and item.duration_sec > 0 else 15 %}
-            <a class="continue-card" href="{{ url_for('watch_movie', slug=item.movie.slug, ep=item.episode_number or 1, t=item.position_sec|int) }}">
-              <img
-                src="{{ item.movie.poster_url or '/static/img/default-poster.jpg' }}"
-                alt="{{ item.movie.title_vi }}"
-                loading="lazy"
-                decoding="async"
-                style="width: 48px; height: 68px; object-fit: cover; border-radius: 6px; flex-shrink: 0;"
-              />
-              <div style="flex: 1; min-width: 0;">
-                <div class="movie-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ item.movie.title_vi }}</div>
-                <div class="movie-sub">Tập {{ item.episode_number or 1 }} • Dừng ở {{ (item.position_sec // 60)|int }}m{{ (item.position_sec % 60)|int }}s</div>
-                <div class="progress-bar">
-                  <div class="progress-fill" style="width: {{ pct if pct <= 100 else 100 }}%;"></div>
-                </div>
-              </div>
-            </a>
-          {% endfor %}
-        </div>
-      </section>
-    {% endif %}
-
-    <!-- Danh sách phim chính -->
-    <section>
-      <div class="section-title">
-        <span>Danh sách phim ({{ total_movies or (movies|length) }})</span>
+    <section class="hero">
+      <div>
+        <h1>Chào mừng đến với trang web của bạn</h1>
+        <p>
+          Danh sách nội dung đã xuất bản được đồng bộ trực tiếp từ cơ sở dữ liệu. Khi thêm phim hoặc mục mới vào hệ thống, danh sách sẽ tự cập nhật tại đây.
+        </p>
       </div>
-
-      {% if movies %}
-        <div class="movie-grid">
-          {% for movie in movies %}
-            {% set ep_count = movie.episodes|length if movie.episodes else 0 %}
-            <article class="movie-card">
-              <a href="{{ url_for('watch_movie', slug=movie.slug) }}">
-                <div class="poster-wrap">
-                  <img
-                    src="{{ movie.poster_url or '/static/img/default-poster.jpg' }}"
-                    alt="{{ movie.title_vi }}"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <span class="status-pill">
-                    {% if movie.status == 'completed' %}Trọn bộ{% else %}Đang chiếu{% endif %}
-                  </span>
-                  <span class="rating-pill">
-                    ★ {{ "%.1f"|format(movie.rating_avg or 0) }} ({{ movie.rating_count or 0 }})
-                  </span>
-                </div>
-                <div class="movie-body">
-                  <div class="movie-title">{{ movie.title_vi }}</div>
-                  {% if movie.title_en %}
-                    <div class="movie-sub">{{ movie.title_en }}</div>
-                  {% endif %}
-                  <div class="movie-meta">
-                    <span>{{ ep_count }} tập • {{ movie.release_year or '' }}</span>
-                    <span>{{ movie.views_count or 0 }} lượt xem</span>
-                  </div>
-                </div>
-              </a>
-            </article>
-          {% endfor %}
-        </div>
-      {% else %}
-        <p class="movie-sub">Không tìm thấy phim phù hợp với bộ lọc hiện tại.</p>
-      {% endif %}
+      <div class="pill">
+        <span>Đã xuất bản:</span>
+        <strong>{{ movies|length if movies else 0 }} mục</strong>
+      </div>
     </section>
 
-    <!-- Phân trang -->
-    {% if pagination and pagination.pages > 1 %}
-      <nav class="pagination" aria-label="Phân trang">
-        {% if pagination.has_prev %}
-          <a class="page-link" href="{{ url_for('index', page=pagination.prev_num, q=filters.q, category=filters.category, year=filters.year, country=filters.country, status=filters.status, sort=filters.sort) }}">← Trước</a>
-        {% endif %}
+    <div class="section-title">
+      <span>Danh sách mới cập nhật</span>
+    </div>
 
-        {% for p in range(1, pagination.pages + 1) %}
-          <a
-            class="page-link {% if p == pagination.page %}active{% endif %}"
-            href="{{ url_for('index', page=p, q=filters.q, category=filters.category, year=filters.year, country=filters.country, status=filters.status, sort=filters.sort) }}"
-          >{{ p }}</a>
+    {% if movies and movies|length > 0 %}
+      <div class="grid">
+        {% for movie in movies %}
+          <article class="card">
+            <div class="poster">
+              {% if movie.poster_url %}
+                <img src="{{ movie.poster_url }}" alt="{{ movie.title_vi or 'Poster' }}" loading="lazy" />
+              {% else %}
+                <span>Chưa có ảnh bìa</span>
+              {% endif %}
+            </div>
+            <div class="card-body">
+              <div class="card-title">{{ movie.title_vi or movie.title_en or 'Không có tiêu đề' }}</div>
+              {% if movie.title_en %}
+                <div class="card-sub">{{ movie.title_en }}</div>
+              {% endif %}
+              <div class="card-meta">
+                <span>{{ movie.category or 'Tổng hợp' }}</span>
+                <span>{{ movie.release_year or '' }}</span>
+              </div>
+            </div>
+          </article>
         {% endfor %}
-
-        {% if pagination.has_next %}
-          <a class="page-link" href="{{ url_for('index', page=pagination.next_num, q=filters.q, category=filters.category, year=filters.year, country=filters.country, status=filters.status, sort=filters.sort) }}">Sau →</a>
-        {% endif %}
-      </nav>
+      </div>
+    {% else %}
+      <div class="empty-box">
+        <h2>Hiện chưa có nội dung nào được xuất bản</h2>
+        <p>Cơ sở dữ liệu đã kết nối thành công nhưng bảng nội dung đang trống.</p>
+      </div>
     {% endif %}
   </main>
 
-  <script>
-    (function () {
-      const searchInput = document.getElementById("liveSearchInput");
-      const hiddenQuery = document.getElementById("hiddenQueryInput");
-      const dropdown = document.getElementById("suggestDropdown");
-      const filterForm = document.getElementById("filterForm");
-      let debounceTimer = null;
-
-      function escapeHtml(str) {
-        return String(str || "").replace(/[&<>"']/g, (m) => ({
-          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-        }[m]));
-      }
-
-      searchInput.addEventListener("input", () => {
-        const q = searchInput.value.trim();
-        hiddenQuery.value = q;
-        clearTimeout(debounceTimer);
-
-        if (q.length < 1) {
-          dropdown.classList.remove("active");
-          dropdown.innerHTML = "";
-          return;
-        }
-
-        debounceTimer = setTimeout(async () => {
-          try {
-            const res = await fetch(`/api/search/suggest?q=${encodeURIComponent(q)}`);
-            if (!res.ok) return;
-            const data = await res.json();
-            const items = data.results || [];
-            if (!items.length) {
-              dropdown.innerHTML = `<div class="suggest-item"><span class="movie-sub">Không có gợi ý khớp "${escapeHtml(q)}"</span></div>`;
-              dropdown.classList.add("active");
-              return;
-            }
-            dropdown.innerHTML = items.map((item) => `
-              <a class="suggest-item" href="/watch/${encodeURIComponent(item.slug)}">
-                <img class="suggest-thumb" src="${escapeHtml(item.poster_url || "/static/img/default-poster.jpg")}" alt="${escapeHtml(item.title_vi)}" loading="lazy" />
-                <div>
-                  <div style="font-weight:600;font-size:0.9rem;">${escapeHtml(item.title_vi)}</div>
-                  <div class="movie-sub">${escapeHtml(item.title_en || "")} ${item.release_year ? "• " + item.release_year : ""}</div>
-                </div>
-              </a>
-            `).join("");
-            dropdown.classList.add("active");
-          } catch (e) {
-            // Bỏ qua lỗi mạng tạm thời
-          }
-        }, 180);
-      });
-
-      searchInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          hiddenQuery.value = searchInput.value.trim();
-          filterForm.submit();
-        }
-      });
-
-      document.addEventListener("click", (e) => {
-        if (!e.target.closest(".search-box")) {
-          dropdown.classList.remove("active");
-        }
-      });
-    })();
-  </script>
+  <footer>
+    <div class="container">
+      <span>chuc-mung-sinh-nhat · Chạy trên Render</span>
+    </div>
+  </footer>
 </body>
 </html>
