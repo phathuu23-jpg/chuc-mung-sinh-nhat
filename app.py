@@ -1,12 +1,28 @@
 from datetime import datetime, timezone
 import os
-from flask import Flask, jsonify, render_template, request
+import secrets
+from flask import Flask, jsonify, render_template
 from flask_login import LoginManager
-from models import db, User, Movie, Episode, WatchHistory, Rating, slugify, remove_accents
-from storage import init_storage, is_cloudinary_ready, upload_file_to_cloudinary
+from sqlalchemy import text
+from models import (
+    db,
+    User,
+    Movie,
+    Episode,
+    WatchHistory,
+    Rating,
+    slugify,
+    remove_accents,
+)
+from storage import (
+    init_storage,
+    is_cloudinary_ready,
+    upload_file_to_cloudinary,
+)
 
 
 def _normalize_database_url(raw_url: str) -> str:
+    """Chuẩn hóa DATABASE_URL cho SQLAlchemy và fallback SQLite nếu chưa cấu hình."""
     url = (raw_url or "").strip()
     if not url:
         return "sqlite:///app.db"
@@ -15,10 +31,33 @@ def _normalize_database_url(raw_url: str) -> str:
     return url
 
 
+def _resolve_secret_key() -> str:
+    """Lấy SECRET_KEY từ môi trường; nếu thiếu thì sinh tạm cho tiến trình hiện tại."""
+    env_key = (os.getenv("SECRET_KEY") or "").strip()
+    if env_key:
+        return env_key
+    return secrets.token_hex(32)
+
+
+def _check_database_connection() -> tuple[bool, str | None]:
+    """Kiểm tra kết nối thực tế tới database bằng truy vấn SELECT 1."""
+    try:
+        db.session.execute(text("SELECT 1"))
+        return True, None
+    except Exception as exc:
+        db.session.rollback()
+        return False, str(exc)
+
+
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-key-change-in-prod")
-app.config["SQLALCHEMY_DATABASE_URI"] = _normalize_database_url(os.getenv("DATABASE_URL", ""))
+app.config["SECRET_KEY"] = _resolve_secret_key()
+app.config["SQLALCHEMY_DATABASE_URI"] = _normalize_database_url(
+    os.getenv("DATABASE_URL", "")
+)
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "pool_pre_ping": True,
+}
 
 db.init_app(app)
 init_storage(app)
@@ -41,11 +80,23 @@ with app.app_context():
 
 @app.route("/health")
 def health():
-    return jsonify({
-        "status": "ok",
-        "cloudinary_ready": is_cloudinary_ready(),
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-    })
+    db_ok, db_error = _check_database_connection()
+    cloudinary_ready = is_cloudinary_ready()
+    is_healthy = db_ok
+    status_code = 200 if is_healthy else 503
+
+    return (
+        jsonify(
+            {
+                "status": "ok" if is_healthy else "degraded",
+                "db_ok": db_ok,
+                "db_error": db_error,
+                "cloudinary_ready": cloudinary_ready,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        ),
+        status_code,
+    )
 
 
 @app.route("/")
@@ -59,10 +110,12 @@ def index():
     try:
         return render_template("index.html", movies=movies)
     except Exception:
-        return jsonify({
-            "message": "chuc-mung-sinh-nhat service is running",
-            "movies_count": len(movies),
-        })
+        return jsonify(
+            {
+                "message": "Dịch vụ chuc-mung-sinh-nhat đang chạy",
+                "movies_count": len(movies),
+            }
+        )
 
 
 if __name__ == "__main__":
