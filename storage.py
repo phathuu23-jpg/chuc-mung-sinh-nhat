@@ -1,66 +1,87 @@
-import os
-from typing import Any
-from urllib.parse import urlparse
-
-import cloudinary
-import cloudinary.uploader
-from flask_sqlalchemy import SQLAlchemy
-
-db = SQLAlchemy()
+from datetime import datetime, timezone
+import re
+import unicodedata
+from storage import db
 
 
-def is_cloudinary_ready() -> bool:
-    cloud_url = (os.getenv("CLOUDINARY_URL") or "").strip()
-    if cloud_url:
-        return True
-    cloud_name = (os.getenv("CLOUDINARY_CLOUD_NAME") or "").strip()
-    api_key = (os.getenv("CLOUDINARY_API_KEY") or "").strip()
-    api_secret = (os.getenv("CLOUDINARY_API_SECRET") or "").strip()
-    return bool(cloud_name and api_key and api_secret)
+def remove_accents(text: str) -> str:
+    if not text:
+        return ""
+    text = text.replace("đ", "d").replace("Đ", "D")
+    normalized = unicodedata.normalize("NFD", text)
+    return "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn").lower()
 
 
-def init_storage(app: Any) -> None:
-    db.init_app(app)
-
-    cloud_url = (os.getenv("CLOUDINARY_URL") or "").strip()
-    if cloud_url:
-        cloudinary.config(cloudinary_url=cloud_url, secure=True)
-        return
-
-    cloud_name = (os.getenv("CLOUDINARY_CLOUD_NAME") or "").strip()
-    api_key = (os.getenv("CLOUDINARY_API_KEY") or "").strip()
-    api_secret = (os.getenv("CLOUDINARY_API_SECRET") or "").strip()
-    if cloud_name and api_key and api_secret:
-        cloudinary.config(
-            cloud_name=cloud_name,
-            api_key=api_key,
-            api_secret=api_secret,
-            secure=True,
-        )
+def slugify_vi(text: str) -> str:
+    clean = remove_accents(text or "")
+    clean = re.sub(r"[^a-z0-9]+", "-", clean).strip("-")
+    return clean or "phim-moi"
 
 
-def _is_http_url(val: str) -> bool:
-    if not val:
-        return False
-    parsed = urlparse(val.strip())
-    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+class Movie(db.Model):
+    __tablename__ = "movies"
+
+    id = db.Column(db.Integer, primary_key=True)
+    title_vi = db.Column(db.String(255), nullable=False)
+    title_en = db.Column(db.String(255), default="")
+    slug = db.Column(db.String(280), unique=True, nullable=False, index=True)
+    description = db.Column(db.Text, default="")
+    poster_url = db.Column(db.String(500), default="")
+    poster_public_id = db.Column(db.String(255), default="")
+
+    category = db.Column(db.String(80), default="tong-hop-review", index=True)
+    release_year = db.Column(db.Integer, default=2026, index=True)
+    country = db.Column(db.String(80), default="Việt Nam", index=True)
+    status = db.Column(db.String(30), default="ongoing", index=True)  # ongoing | completed
+    publish_status = db.Column(db.String(30), default="published", index=True)  # draft | scheduled | published
+    published_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
+
+    views_count = db.Column(db.Integer, default=0, index=True)
+    rating_avg = db.Column(db.Float, default=0.0)
+    rating_count = db.Column(db.Integer, default=0)
+    search_text = db.Column(db.Text, default="", index=True)
+
+    created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    episodes = db.relationship("Episode", backref="movie", lazy=True, cascade="all, delete-orphan", order_by="Episode.episode_number")
+
+    def rebuild_search_text(self) -> None:
+        raw = f"{self.title_vi} {self.title_en} {self.category} {self.country} {self.release_year}"
+        self.search_text = remove_accents(raw)
 
 
-def upload_file_to_cloudinary(file_obj: Any, resource_type: str = "auto") -> str:
-    if not file_obj or not getattr(file_obj, "filename", ""):
-        raise ValueError("Chưa chọn file để tải lên.")
+class Episode(db.Model):
+    __tablename__ = "episodes"
 
-    if not is_cloudinary_ready():
-        raise RuntimeError(
-            "Chưa cấu hình Cloudinary (cần CLOUDINARY_URL hoặc CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET)."
-        )
+    id = db.Column(db.Integer, primary_key=True)
+    movie_id = db.Column(db.Integer, db.ForeignKey("movies.id"), nullable=False, index=True)
+    episode_number = db.Column(db.Float, nullable=False)
+    title = db.Column(db.String(255), default="")
+    video_url = db.Column(db.String(500), nullable=False)
+    video_public_id = db.Column(db.String(255), default="")
+    thumbnail_url = db.Column(db.String(500), default="")
+    subtitle_url = db.Column(db.String(500), default="")
+    qualities_json = db.Column(db.Text, default="{}")  # VD: {"1080p": "...", "720p": "..."}
+    duration_sec = db.Column(db.Integer, default=0)
+    created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
-    upload_res = cloudinary.uploader.upload(
-        file_obj,
-        resource_type=resource_type or "auto",
-        folder="cineai",
-    )
-    secure_url = (upload_res.get("secure_url") or upload_res.get("url") or "").strip()
-    if not _is_http_url(secure_url):
-        raise RuntimeError("Tải file lên Cloudinary thành công nhưng không nhận được URL hợp lệ.")
-    return secure_url
+
+class WatchHistory(db.Model):
+    __tablename__ = "watch_history"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, nullable=False, index=True)
+    movie_id = db.Column(db.Integer, db.ForeignKey("movies.id"), nullable=False, index=True)
+    episode_id = db.Column(db.Integer, db.ForeignKey("episodes.id"), nullable=True)
+    position_sec = db.Column(db.Integer, default=0)
+    duration_sec = db.Column(db.Integer, default=0)
+    updated_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class Rating(db.Model):
+    __tablename__ = "ratings"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, nullable=False, index=True)
+    movie_id = db.Column(db.Integer, db.ForeignKey("movies.id"), nullable=False, index=True)
+    stars = db.Column(db.Integer, nullable=False)  # 1..5
+    created_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
