@@ -50,6 +50,8 @@ def _check_database_connection() -> tuple[bool, str | None]:
 
 
 app = Flask(__name__)
+app = Flask(__name__)
+app.json.ensure_ascii = False
 app.config["SECRET_KEY"] = _resolve_secret_key()
 app.config["SQLALCHEMY_DATABASE_URI"] = _normalize_database_url(
     os.getenv("DATABASE_URL", "")
